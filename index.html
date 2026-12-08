@@ -1187,7 +1187,7 @@ window.__CFG__ = {"version":"4.2.0","presets":[{"id":"free","emoji":"🛡️","l
     for(let i=msgs.length-1;i>=0;i--){ const t = +msgs[i].ts; if(t) return t; }
     return +c.updated || +c.created || 0;
   }
-  function autoFreshIfIdle(){
+  function autoFreshIfIdle(redraw){
     const c = state.conv;
     if(!c || !c.messages.length) return false;                 // 빈 방은 그대로
     const last = convLastAt(c);
@@ -1195,6 +1195,7 @@ window.__CFG__ = {"version":"4.2.0","presets":[{"id":"free","emoji":"🛡️","l
     saveConv(c);                                               // 지금까지의 대화는 목록에 안전하게 남긴다
     state.conv = newConv();
     try{ localStorage.removeItem(LS.active); }catch(e){}
+    if(redraw){ renderChat(); renderConvList(); syncComposer(); }
     setTimeout(()=>{ try{ toast("1시간 지나 새 대화로 시작했어요 · 이전 대화는 ☰에서 열 수 있어요"); }catch(e){} }, 1400);
     return true;
   }
@@ -3618,7 +3619,13 @@ window.__CFG__ = {"version":"4.2.0","presets":[{"id":"free","emoji":"🛡️","l
     $("fileInput").addEventListener("change",(e)=>{ const f=e.target.files && e.target.files[0]; handleFile(f); e.target.value=""; });
     $("attachClear").addEventListener("click", clearAttachment);
     $("chatScroll").addEventListener("scroll",()=>{ $("topbar").classList.toggle("scrolled", $("chatScroll").scrollTop>4); });
-    document.addEventListener("visibilitychange",()=>{ if(document.visibilityState === "visible") refreshPickleUI(); });
+    document.addEventListener("visibilitychange",()=>{
+      if(document.visibilityState === "visible"){
+        refreshPickleUI();
+        // 앱을 다시 열었을 때도 같은 규칙: 1시간 지난 대화면 새 창으로(가동 중이거나 입력 중이면 그대로)
+        if(!jobCount() && !String(($("input")||{}).value || "").trim()) autoFreshIfIdle(true);
+      }
+    });
 
     // 할 일
     $("todoAdd").addEventListener("click", addTodo);
