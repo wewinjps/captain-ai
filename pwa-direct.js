@@ -211,18 +211,20 @@
 
   function pwaFailure(attempts){
     const kinds = new Set(attempts.map(a=>a.kind));
+    const last = attempts.length ? attempts[attempts.length-1] : {};
+    const detail = String(last.detail || "").slice(0,300);
     const dead = attempts.filter(a=>a.kind === "quota").map(a=>a.key + "|" + a.model);
     const only = (list)=> Array.from(kinds).every(k=>list.indexOf(k) >= 0);
     if(kinds.has("quota") && only(["quota","model","bad","timeout","network"])){
-      return {kind:"quota", dead:dead, message:"무료 한도를 다 썼어요. 무료 키는 모델마다 하루 사용량이 정해져 있는데, 지금 등록된 키로는 남은 게 없습니다. 설정에서 무료 키를 하나 더 넣으면 바로 이어서 쓸 수 있어요. (한도는 한국시간 오후 5시 무렵 풀립니다)"};
+      return {kind:"quota", dead:dead, detail:detail, message:"무료 한도를 다 썼어요. 무료 키는 모델마다 하루 사용량이 정해져 있는데, 지금 등록된 키로는 남은 게 없습니다. 설정에서 무료 키를 하나 더 넣으면 바로 이어서 쓸 수 있어요. (한도는 한국시간 오후 5시 무렵 풀립니다)"};
     }
     if(kinds.has("auth") && only(["auth"])){
-      return {kind:"auth", dead:dead, message:"API 키가 거부됐어요. 설정에서 키를 다시 확인하거나 새 키를 넣어 주세요."};
+      return {kind:"auth", dead:dead, detail:detail, message:"API 키가 거부됐어요. 설정에서 키를 다시 확인하거나 새 키를 넣어 주세요."};
     }
-    if(kinds.has("timeout")) return {kind:"timeout", dead:dead, message:"이번 단계가 시간 안에 끝나지 않았어요. 한 번 더 보내면 대개 이어서 됩니다."};
-    if(kinds.has("network")) return {kind:"network", dead:dead, message:"구글 서버에 연결하지 못했어요. 잠시 뒤 다시 시도해 주세요."};
-    if(kinds.has("server")) return {kind:"server", dead:dead, message:"구글 쪽이 잠시 붐비고 있어요. 10초 뒤에 다시 시도해 주세요."};
-    return {kind:"api", dead:dead, message:"요청을 처리하지 못했어요. 잠시 뒤 다시 시도해 주세요."};
+    if(kinds.has("timeout")) return {kind:"timeout", dead:dead, detail:detail, message:"이번 단계가 시간 안에 끝나지 않았어요. 한 번 더 보내면 대개 이어서 됩니다."};
+    if(kinds.has("network")) return {kind:"network", dead:dead, detail:detail, message:"구글 서버에 연결하지 못했어요. 잠시 뒤 다시 시도해 주세요."};
+    if(kinds.has("server")) return {kind:"server", dead:dead, detail:detail, message:"구글 쪽이 잠시 붐비고 있어요. 10초 뒤에 다시 시도해 주세요."};
+    return {kind:"api", dead:dead, detail:detail, message:"요청을 처리하지 못했어요. 잠시 뒤 다시 시도해 주세요."};
   }
 
   /* 키 × 모델 순서대로 시도. 성공하면 결과, 모두 실패하면 실패 정보. */
@@ -276,7 +278,7 @@
         try{ const j = await res.json(); detail = (j && j.error && j.error.message) || ""; }
         catch(e){ detail = ""; }
         const kind = pwaClassify(res.status, detail);
-        attempts.push({key:ki, model:model.id, kind:kind, status:res.status});
+        attempts.push({key:ki, model:model.id, kind:kind, status:res.status, detail:String(detail||"").slice(0,200)});
         if(kind === "auth") break;
       }
     }
@@ -370,7 +372,7 @@
         }).filter(Boolean);
         if(deadMarks.length) markDead(deadMarks);
       }catch(e){}
-      throw new ApiError(gen.error.message, gen.error.kind, {dead: gen.error.dead || [], attempts: gen.error.attempts || []});
+      throw new ApiError(gen.error.message, gen.error.kind, {dead: gen.error.dead || [], attempts: gen.error.attempts || [], detail: gen.error.detail || ""});
     }
 
     const result = gen.result;
