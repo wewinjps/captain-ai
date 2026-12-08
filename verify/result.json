@@ -1,0 +1,109 @@
+{
+  "url": "https://wewinjps.github.io/captain-ai/",
+  "assets": {
+    "https://wewinjps.github.io/captain-ai/manifest.json": 200,
+    "https://wewinjps.github.io/captain-ai/sw.js": 200,
+    "https://wewinjps.github.io/captain-ai/icons/icon-192.png": 200,
+    "https://wewinjps.github.io/captain-ai/icons/icon-512.png": 200,
+    "https://wewinjps.github.io/captain-ai/icons/icon-maskable-512.png": 200,
+    "https://wewinjps.github.io/captain-ai/icons/apple-touch-icon-180.png": 200
+  },
+  "console_errors": [],
+  "page_errors": [],
+  "failed_requests": [],
+  "checks": {
+    "HTTP 200 (page)": {
+      "pass": true,
+      "detail": 200
+    },
+    "스플래시 표시": {
+      "pass": true,
+      "detail": "title='캡틴 AI' sp='캡틴 AI'"
+    },
+    "본 화면(입력창·사이드바) 렌더": {
+      "pass": true,
+      "detail": ""
+    },
+    "테마 화이트↔블랙 전환": {
+      "pass": true,
+      "detail": "light->dark body rgb(255, 255, 255)->rgb(10, 10, 10)"
+    },
+    "asset manifest.json": {
+      "pass": true,
+      "detail": "200 application/json; charset=utf-8 730B"
+    },
+    "asset sw.js": {
+      "pass": true,
+      "detail": "200 application/javascript; charset=utf-8 1891B"
+    },
+    "asset icons/icon-192.png": {
+      "pass": true,
+      "detail": "200 image/png 6866B"
+    },
+    "asset icons/icon-512.png": {
+      "pass": true,
+      "detail": "200 image/png 20639B"
+    },
+    "asset icons/icon-maskable-512.png": {
+      "pass": true,
+      "detail": "200 image/png 16101B"
+    },
+    "asset icons/apple-touch-icon-180.png": {
+      "pass": true,
+      "detail": "200 image/png 6357B"
+    },
+    "manifest 내용(이름·standalone·아이콘 3종)": {
+      "pass": true,
+      "detail": "{\"name\": \"캡틴 AI\", \"short_name\": \"캡틴 AI\", \"display\": \"standalone\", \"start_url\": \"./\", \"theme_color\": \"#ffffff\"}"
+    },
+    "서비스워커 등록": {
+      "pass": true,
+      "detail": "[{\"scope\": \"https://wewinjps.github.io/captain-ai/\", \"active\": true}]"
+    },
+    "_debug_prog": {
+      "pass": true,
+      "detail": "[{\"vis\": true, \"html\": \"<div class=\\\"prog\\\" data-prog=\\\"1\\\"><div class=\\\"prog-top\\\"><span class=\\\"prog-stage\\\">질문 파악 중</span><span class=\\\"prog-pct\\\">14%</span></div><div class=\\\"prog-bar\\\"><i style=\\\"width: 14%;\\\"></i></div><div class=\\\"p\"}, {\"vis\": true, \"html\": \"<div class=\\\"prog\\\" data-prog=\\\"3\\\"><div class=\\\"prog-top\\\"><span class=\\\"prog-stage\\\">질문 파악 중</span><span class=\\\"prog-pct\\\">10%</span></div><div class=\\\"prog-bar\\\"><i style=\\\"width: 10%;\\\"></i></div><div class=\\\"p\"}, {\"vis\": false, \"html\": \"<div class=\\\"prog\\\"><i id=\\\"todoProg\\\" style=\\\"width:0%\\\"></i></div>\"}]"
+    },
+    "첫 질문 진행 중에도 입력창 잠기지 않음": {
+      "pass": true,
+      "detail": "prog=2"
+    },
+    "질문 2개 진행률 카드 동시 표시": {
+      "pass": true,
+      "detail": "visible_cards=2 (dom=2) :: ['질문 파악 중\\n14%\\n경과 0:01\\n⏹ 중지\\n최대 60초', '질문 파악 중\\n10%\\n경과 0:00\\n⏹ 중지\\n최대 60초', '']"
+    },
+    "진행률 카드에 단계명 + % 표시": {
+      "pass": true,
+      "detail": "질문 파악 중 14% 경과 0:01 ⏹ 중지 최대 60초 | 질문 파악 중 10% 경과 0:00 ⏹ 중지 최대 60초 | "
+    },
+    "답변 2개가 각 질문 아래에 도착": {
+      "pass": true,
+      "detail": "answers=2 :: ['배포 검증용 답변입니다.', '배포 검증용 답변입니다.']"
+    },
+    "두 요청이 실제로 동시에 나감(Gemini 호출 간격 < 2초)": {
+      "pass": true,
+      "detail": "calls=2 t0=1796728285.0010135 t1=1796728285.6435952"
+    },
+    "1시간 지난 대화 → 빈 새 대화창으로 시작": {
+      "pass": false,
+      "detail": "chat='오늘도 수고 많으셨어요' title='새 대화' toast='1시간 지나 새 대화로 시작했어요 · 이전 대화는 ☰에서 열 수 있어요'"
+    },
+    "이전 대화는 목록에 보존": {
+      "pass": true,
+      "detail": "오늘 / 두 시간 전 대화 / 20:11 / 첫 번째 테스트 질문입니다. 이번 주 할 일 체크리스트 만들어줘 / 20:11"
+    },
+    "콘솔 에러 0건": {
+      "pass": true,
+      "detail": []
+    },
+    "페이지 JS 예외 0건": {
+      "pass": true,
+      "detail": []
+    },
+    "실패 요청 0건": {
+      "pass": true,
+      "detail": []
+    }
+  },
+  "summary": "22/23 통과"
+}

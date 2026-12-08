@@ -350,8 +350,9 @@ window.__CFG__ = {"version":"4.2.0","presets":[{"id":"free","emoji":"🛡️","l
   .todo .tag.hot{color:var(--warn);border-color:var(--warn)}
   .todo .del{color:var(--ink-3);width:26px;height:26px;border-radius:8px;display:grid;place-items:center}
   .todo .del:hover{background:var(--warn-soft);color:var(--warn)}
-  .prog{height:5px;border-radius:99px;background:var(--line-2);overflow:hidden;margin-top:10px}
-  .prog i{display:block;height:100%;background:var(--ink);border-radius:99px;transition:width .3s}
+  /* 할 일 진행 막대 — 대화의 진행률 카드(.prog)와 이름이 겹쳐 카드가 5px로 눌리던 문제를 패널 안으로 한정 */
+  .panel .prog{height:5px;border-radius:99px;background:var(--line-2);overflow:hidden;margin-top:10px}
+  .panel .prog i{display:block;height:100%;background:var(--ink);border-radius:99px;transition:width .3s}
 
   .keyslot{border:1px solid var(--line);border-radius:13px;padding:10px 11px;background:var(--surface);margin-bottom:8px}
   .keyslot .kh{display:flex;align-items:center;gap:7px;margin-bottom:7px}
