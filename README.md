@@ -4,7 +4,7 @@
 피클(Pickle) 앱 안의 미니앱과 같은 화면·같은 기능을, 설치 없이 브라우저에서 열고 폰 홈화면에 앱처럼 담아 쓸 수 있게 만든 정적 페이지입니다.
 
 - 주소: https://wewinjps.github.io/captain-ai/
-- 버전: v4.2.0
+- 버전: v5.1.0 (미국·유럽산 무료 AI 전용)
 
 ## 폰에 앱처럼 설치
 
@@ -29,11 +29,18 @@
 ## 데이터는 어디에 있나
 
 - API 키, 대화, 메모, 작업물은 **이 브라우저의 저장 공간(localStorage)** 에만 저장됩니다. 서버로 보내지 않습니다.
-- 채팅 요청만 브라우저에서 **Google Gemini API / Groq API**로 직접 전송됩니다(그 외 서버 없음).
+- 채팅 요청만 브라우저에서 **Gemini · Groq · GitHub Models · OpenRouter · Cerebras · Mistral AI** 로 직접 전송됩니다(그 외 서버 없음). 넣은 키의 엔진만 호출합니다.
 - 브라우저 저장 공간을 지우거나 시크릿 모드로 열면 대화가 사라집니다.
+
+## v5.1.0에서 달라진 점
+
+- **미국·유럽산 무료 AI만 사용**: Gemini(주 엔진·통합) · Groq(초고속 초안) · GitHub Models(gpt-4o·Mistral-Large·Phi-4) · OpenRouter 비중국계 무료(Gemma 4·Nemotron·Meta Muse) · Cerebras · Mistral AI 직결. 중국 개발 모델(딥시크 계열 등)은 모델 목록·라우팅·백엔드 어디에도 없습니다.
+- **병렬 초안 2곳**: 키가 2개 이상이면 성격이 다른 두 엔진이 동시에 초안을 쓰고, 한 엔진이 교차검증해 답 하나로 합칩니다. 보조 엔진은 6.5초에서 끊어 느린 엔진 때문에 답이 늘어지지 않습니다.
+- **무중단 폴백**: 한도(429)·모델 변경·네트워크 오류가 나면 같은 엔진의 다음 모델 → 다음 엔진 → 주 엔진 답 순서로 조용히 이어 갑니다.
 
 ## 개발 메모
 
-- `index.html` — 앱 한 장. 서버가 없으므로 `pwa-direct.js`의 직결 엔진이 Gemini/Groq를 직접 호출합니다.
+- `index.html` — 앱 한 장. 서버가 없으므로 `pwa-direct.js`의 직결 엔진이 각 AI API를 직접 호출합니다.
 - `manifest.json`, `sw.js`, `icons/` — 홈화면 설치(PWA)용.
-- 빌드: 상위 저장소의 피클 미니앱 원본(`products/my-ai-studio/index.html`)을 복사해 PWA 설정을 주입합니다.
+- 빌드: 상위 저장소의 피클 미니앱 원본(`products/my-ai-studio/index.html`)을 복사해 PWA 설정을 주입합니다. `python3 build.py`
+- 검증: `python3 verify_v5_ensemble.py <URL>` — 무료 엔진 응답을 가짜로 가로채 앙상블·429 폴백·설정창·기존 기능을 확인하고 `verify/` 에 스크린샷을 남깁니다(Playwright 필요).
