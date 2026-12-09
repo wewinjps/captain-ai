@@ -104,15 +104,23 @@ html = once(
 
 # 6) CSS 이름 충돌 수정 — 할 일 패널의 진행 막대(.prog)와 대화의 진행률 카드(.prog)가 같은 이름이라
 #    뒤에 나온 5px 막대 규칙이 카드 높이까지 덮어써 진행률 카드가 잘려 보였다. 패널 범위로 한정한다.
-html = once(
-    html,
+#    원본에 이미 반영된 경우(2026-12-08 20:14 이후)에는 그대로 두고 넘어간다.
+_old_prog = (
     "  .prog{height:5px;border-radius:99px;background:var(--line-2);overflow:hidden;margin-top:10px}\n"
-    "  .prog i{display:block;height:100%;background:var(--ink);border-radius:99px;transition:width .3s}",
-    "  /* 할 일 진행 막대 — 대화의 진행률 카드(.prog)와 이름이 겹쳐 카드가 5px로 눌리던 문제를 패널 안으로 한정 */\n"
-    "  .panel .prog{height:5px;border-radius:99px;background:var(--line-2);overflow:hidden;margin-top:10px}\n"
-    "  .panel .prog i{display:block;height:100%;background:var(--ink);border-radius:99px;transition:width .3s}",
-    "todo progress scope",
+    "  .prog i{display:block;height:100%;background:var(--ink);border-radius:99px;transition:width .3s}"
 )
+if _old_prog in html:
+    html = once(
+        html,
+        _old_prog,
+        "  /* 할 일 진행 막대 — 대화의 진행률 카드(.prog)와 이름이 겹쳐 카드가 5px로 눌리던 문제를 패널 안으로 한정 */\n"
+        "  .panel .prog{height:5px;border-radius:99px;background:var(--line-2);overflow:hidden;margin-top:10px}\n"
+        "  .panel .prog i{display:block;height:100%;background:var(--ink);border-radius:99px;transition:width .3s}",
+        "todo progress scope",
+    )
+else:
+    assert "  .panel .prog{height:5px" in html, "할 일 진행 막대 범위 한정이 원본에 없습니다"
+    print("todo progress scope: 원본에 이미 반영됨(그대로 진행)")
 
 with open(OUT, "w", encoding="utf-8") as f:
     f.write(html)
