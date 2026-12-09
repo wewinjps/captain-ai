@@ -2546,7 +2546,8 @@ window.__CFG__ = {"version":"5.0.0","presets":[{"id":"free","emoji":"🛡️","l
         const ask = {id:"draft", provider:p, model:models[mi], system:sys, messages:[{role:"user", content:prompt}], max_tokens:1600};
         const r = (await ensExec([ask]))[0];
         if(r && r.ok && String(r.text||"").trim()){
-          return [{provider:p, model:r.model || models[mi], text:String(r.text).trim(), ms:r.ms || 0}];
+          // 원본은 2,000자까지만 남긴다(대화 저장 공간 보호 — 화면에는 700자까지 보인다).
+          return [{provider:p, model:r.model || models[mi], text:String(r.text).trim().slice(0, 2000), ms:r.ms || 0}];
         }
       }
     }
