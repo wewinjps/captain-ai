@@ -1312,7 +1312,18 @@ window.__CFG__ = {"version":"5.0.0","presets":[{"id":"free","emoji":"🛡️","l
         handoffId: typeof m.handoffId==="string" ? m.handoffId : "",
         followups: Array.isArray(m.followups) ? m.followups.filter(x=>typeof x==="string").slice(0,3) : [],
         docName: typeof m.docName==="string" ? m.docName : "",
-        docText: typeof m.docText==="string" ? m.docText : ""
+        docText: typeof m.docText==="string" ? m.docText : "",
+        // 교차검증 배지·원본 요약은 앱을 다시 열어도 그대로 남는다.
+        ens: (m.ens && typeof m.ens==="object") ? {
+          tag: typeof m.ens.tag==="string" ? m.ens.tag : "",
+          note: typeof m.ens.note==="string" ? m.ens.note : "",
+          list: Array.isArray(m.ens.list) ? m.ens.list.slice(0,2).map(d=>({
+            provider: d && typeof d.provider==="string" ? d.provider : "",
+            model: d && typeof d.model==="string" ? d.model : "",
+            text: String((d && d.text) || "").slice(0,2000),
+            ms: +(d && d.ms) || 0
+          })) : []
+        } : undefined
       }))
     };
     // 앱을 닫거나 다시 열어 요청이 끊긴 말풍선 — 영원히 '가동 중'으로 남지 않게 중단 상태로 돌린다.
