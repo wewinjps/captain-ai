@@ -3938,6 +3938,7 @@ window.__CFG__ = {"version":"5.0.0","presets":[{"id":"free","emoji":"🛡️","l
         const t = inp.value.trim();
         writeStr(lsKey, t);
         paint(t);
+        if($("ensNow")) $("ensNow").textContent = ensStatusText();
         renderDrawerMeta();
       });
     }
