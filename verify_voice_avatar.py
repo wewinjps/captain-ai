@@ -128,6 +128,14 @@ async def boot(p, keys=("AIzaFAKEKEY_1234567890",), voice_stub=True, strip_sr=Fa
     await ctx.add_init_script(init)
     if voice_stub:
         await ctx.add_init_script(FAKE_SR)
+    await ctx.add_init_script(
+        "window.__progSeen=false;window.__typingSeen=false;"
+        "document.addEventListener('DOMContentLoaded',function(){"
+        " var iv=setInterval(function(){"
+        "  if(document.querySelector('.prog-pct')) window.__progSeen=true;"
+        "  if(document.querySelector('.md.typing')) window.__typingSeen=true;"
+        "  if(window.__progSeen&&window.__typingSeen) clearInterval(iv);"
+        " },30); });")
     if strip_sr:
         await ctx.add_init_script("try{ window.SpeechRecognition=undefined; window.webkitSpeechRecognition=undefined; }catch(e){}")
     page = await ctx.new_page()
@@ -293,6 +301,13 @@ async def main():
             " const last=m[m.length-1]; return !last.querySelector('.prog[data-prog]'); }", timeout=25000)
         await page.wait_for_timeout(4200)
         extra = [e for e in errs if "favicon" not in e.lower()]
+        # 진행률 카드(점 깜빡임 + %)와 주루룩 타이핑이 실제로 떴는지
+        prog_seen = await page.evaluate("() => window.__progSeen === true")
+        typing_seen = await page.evaluate("() => window.__typingSeen === true")
+        ok("F 점·% 진행률 카드 표시", prog_seen)
+        ok("F 타이핑 출력(.md.typing)", typing_seen)
+        ens = await page.evaluate("() => !!document.querySelector('.ens-tag') && !!document.querySelector('.ensbox')")
+        ok("F 미국·유럽산 무교 앙상블 태그·원본 요약", ens)
         ok("F 콘솔·페이지 오류 0건", len(extra) == 0 and len(perrs) == 0, f"{extra[:3]} {perrs[:3]}")
         ok("F 답변 첫 줄 고정 스크롤 함수 유지",
            await page.evaluate("() => typeof window.CaptainAI.send === 'function'"))
