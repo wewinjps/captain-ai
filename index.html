@@ -254,19 +254,31 @@ window.__CFG__ = {"version":"5.1.0","presets":[{"id":"free","emoji":"🛡️","l
     font-size:12.8px;color:var(--warn);display:flex;gap:8px;align-items:flex-start}
   .errbox .btn{margin-left:auto;flex:0 0 auto}
 
-  /* ---------- 진행률(가동 중) ---------- */
-  .prog{margin:6px 0 10px;border:1px solid var(--line);background:var(--surface-2);border-radius:13px;padding:10px 12px 9px}
-  .prog-top{display:flex;align-items:baseline;gap:8px;font-size:12.4px;color:var(--ink-2);min-width:0}
-  .prog-stage{font-weight:650;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-  .prog-pct{margin-left:auto;font-variant-numeric:tabular-nums;font-weight:750;font-size:13px;color:var(--ink);flex:0 0 auto}
-  .prog-bar{margin-top:8px;height:6px;border-radius:99px;background:var(--line);overflow:hidden}
-  .prog-bar i{display:block;height:100%;width:0;border-radius:99px;background:var(--ink);transition:width .45s ease}
-  .prog-foot{display:flex;align-items:center;gap:8px;margin-top:7px;font-size:11px;color:var(--ink-3)}
-  .prog-foot .sp{margin-left:auto}
-  .prog-stop{display:inline-flex;align-items:center;gap:4px;height:22px;padding:0 8px;border-radius:999px;border:1px solid var(--line);
-    background:var(--surface);color:var(--ink-2);font-size:11px;font-weight:650}
-  .prog-stop:hover{border-color:var(--ink-3);color:var(--ink)}
-  html[data-theme="dark"] .prog{background:#141414}
+  /* ---------- 진행률(가동 중) — 챗지피티식 점 깜빡임 + 실시간 퍼센트 ---------- */
+  /* 테두리 상자·진행 막대 없이 한 줄: ● ● ●  42%  답변 작성 중  ⏹
+     (.panel .prog 는 할 일 패널의 진행 막대라서 #chatIn 안으로만 범위를 좁힌다) */
+  #chatIn .prog{display:flex;align-items:center;gap:9px;margin:3px 0 7px;min-height:24px}
+  #chatIn .prog .dots{display:inline-flex;align-items:center;gap:4px;flex:0 0 auto}
+  #chatIn .prog .dots i{width:6.5px;height:6.5px;border-radius:50%;background:var(--ink);opacity:.2;
+    animation:dotbreathe 1.3s ease-in-out infinite}
+  #chatIn .prog .dots i:nth-child(2){animation-delay:.16s}
+  #chatIn .prog .dots i:nth-child(3){animation-delay:.32s}
+  @keyframes dotbreathe{0%,100%{opacity:.18;transform:scale(.78)}38%{opacity:1;transform:scale(1)}}
+  #chatIn .prog-pct{font-variant-numeric:tabular-nums;font-weight:750;font-size:12.6px;color:var(--ink);flex:0 0 auto;min-width:31px}
+  #chatIn .prog-stage{font-size:12.3px;color:var(--ink-3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;flex:1}
+  #chatIn .prog-stop{display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;border-radius:999px;
+    border:1px solid var(--line);background:var(--surface);color:var(--ink-2);flex:0 0 auto}
+  #chatIn .prog-stop:hover{border-color:var(--ink-3);color:var(--ink)}
+  #chatIn .prog-stop svg{width:10px;height:10px}
+  @media (prefers-reduced-motion: reduce){ #chatIn .prog .dots i{animation:none;opacity:.7} }
+
+  /* ---------- 답변 타이핑 출력 ---------- */
+  .md.typing{white-space:pre-wrap}
+  .md.typing .typing-caret{display:inline-block;width:2px;height:.95em;margin-left:2px;vertical-align:-.12em;
+    background:var(--ink);opacity:.85;animation:caretblink .9s steps(1) infinite}
+  @keyframes caretblink{0%,49%{opacity:.85}50%,100%{opacity:0}}
+  .msg.is-typing .pickle-act,.msg.is-typing .srcs,.msg.is-typing .ensbox,.msg.is-typing .cards{display:none}
+  @media (prefers-reduced-motion: reduce){ .md.typing .typing-caret{animation:none} }
 
   /* ---------- 멈춤·오류 상태 카드(모호한 주황 상자 대신 원인+해결) ---------- */
   .stopbox{margin-top:8px;border:1px solid var(--line);border-radius:13px;background:var(--surface);padding:11px 12px;box-shadow:var(--shadow)}
@@ -1101,7 +1113,8 @@ window.__CFG__ = {"version":"5.1.0","presets":[{"id":"free","emoji":"🛡️","l
     screen:"chat", busy:false, attach:null, abort:false, jobs:{}, freshNote:"",
     quota:{reset:0, dead:[]}, chain:[], docFilter:"all", todoPri:"normal", webMood:"따뜻하고 정겨운",
     viewing:null, keyRevealed:{}, lastTurnModel:"",
-    search:"", jump:"", menuId:"", attachDoc:null, regenTurn:0
+    search:"", jump:"", menuId:"", attachDoc:null, regenTurn:0,
+    typeIdx:null, userScrolledAt:0
   };
 
   /* ================= 작은 도구 ================= */
@@ -2759,10 +2772,130 @@ window.__CFG__ = {"version":"5.1.0","presets":[{"id":"free","emoji":"🛡️","l
     const el = $("topTitle");
     if(el) el.textContent = t;
   }
+  /* ---------- 스크롤 ----------
+     · 진행 중 화면은 아래(진행 표시)를 따라가되, 사용자가 위로 올려 읽는 중에는 건드리지 않는다.
+     · 답변이 도착하면 맨 아래가 아니라 '답변 첫 줄'로 이동해 위로 다시 올릴 필요가 없게 한다. */
+  function nearBottom(){
+    const el = $("chatScroll");
+    if(!el) return true;
+    return (el.scrollHeight - el.scrollTop - el.clientHeight) < 140;
+  }
   function scrollBottom(force){
     const el = $("chatScroll");
     if(!el) return;
+    if(!force && state.userScrolledAt && now() - state.userScrolledAt < 1500) return;
     el.scrollTop = el.scrollHeight;
+  }
+  // 답변 말풍선의 첫 줄이 읽기 영역 위쪽에 오도록 위치를 잡는다.
+  function anchorToAnswer(idx){
+    const el = $("chatScroll"), box = $("chatIn");
+    if(!el || !box) return;
+    if(state.userScrolledAt && now() - state.userScrolledAt < 1500) return;   // 사용자가 직접 올려 읽는 중
+    const node = box.querySelector('.msg[data-midx="'+idx+'"]');
+    if(!node || !node.getBoundingClientRect) return;
+    const r = node.getBoundingClientRect(), c = el.getBoundingClientRect();
+    const target = el.scrollTop + (r.top - c.top) - 10;
+    const max = Math.max(0, el.scrollHeight - el.clientHeight);
+    el.scrollTop = Math.max(0, Math.min(max, target));
+  }
+
+  /* ---------- 답변 타이핑 출력 ----------
+     최종 답변이 한 번에 튀어나오지 않게 글적듯 주루룩 보여 주고,
+     끝나면 한 번에 마크다운으로 마감한다. 스크롤은 답변 첫 줄에 고정된 채로 둔다. */
+  let typeToken = 0;
+  function typeOutAnswer(idx, text){
+    const box = $("chatIn");
+    const el = box ? box.querySelector('.md[data-type-idx="'+idx+'"]') : null;
+    if(!el){ state.typeIdx = null; return; }
+    const full = String(text || "");
+    const n = full.length;
+    if(!n){ state.typeIdx = null; return; }
+    const token = typeToken;
+    // 길수록 빠르게 — 짧은 답은 천천히, 긴 답은 담담하게(최대 3.2초).
+    const dur = Math.min(3200, Math.max(420, 240 + n * 1.7));
+    const t0 = (window.performance && performance.now) ? performance.now() : Date.now();
+    let shown = 0, done = false, lastPaint = 0;
+    // 문단 단위로 나누어 두면 이미 끝난 문단은 마크다운으로 제대로 보이고,
+    // 지금 적고 있는 문단만 글자로 자란다(##·** 같은 기호가 그대로 보이지 않게).
+    const blocks = [];
+    const bre = /[^\n]+(?:\n(?!\n)[^\n]+)*/g;
+    let bm;
+    while((bm = bre.exec(full))) blocks.push({start: bm.index, text: bm[0]});
+    const inlinePlain = (s)=>esc(s)
+      .replace(/^[ \t]*#{1,6}[ \t]*/gm, "")
+      .replace(/^[ \t]*[-*+][ \t]+/gm, "• ")
+      .replace(/\*\*([^*]+)\*\*/g, "$1")
+      .replace(/__([^_]+)__/g, "$1")
+      .replace(/`([^`]+)`/g, "$1")
+      .replace(/\n/g, "<br>");
+    const paintTyped = (upto)=>{
+      let html = "";
+      for(let i=0;i<blocks.length;i++){
+        const b = blocks[i];
+        if(b.start >= upto) break;
+        const end = b.start + b.text.length;
+        if(upto >= end) html += mdToHtml(b.text);
+        else html += '<p>'+inlinePlain(full.slice(b.start, upto))+'<span class="typing-caret"></span></p>';
+      }
+      el.innerHTML = html;
+    };
+    // 답변이 길어지면 글이 화면 밖으로 밀리므로, 답변 첫 줄을 위에 고정한 채로 글자가 자라게 한다.
+    const msgNode = el.closest ? el.closest(".msg") : null;
+    // 손으로 올려 읽던 중이면 이 답변 동안은 끝까지 스크롤을 잡지 않는다.
+    let pinOff = !!(state.userScrolledAt && now() - state.userScrolledAt < 2000);
+    const pin = ()=>{
+      if(pinOff) return;
+      if(state.userScrolledAt && now() - state.userScrolledAt < 1500){ pinOff = true; return; }   // 사용자가 직접 올린 경우
+      const sc = $("chatScroll");
+      if(!sc || !msgNode) return;
+      const r = msgNode.getBoundingClientRect(), c = sc.getBoundingClientRect();
+      const max = Math.max(0, sc.scrollHeight - sc.clientHeight);
+      const target = Math.min(max, Math.max(0, sc.scrollTop + (r.top - c.top) - 10));
+      if(target > sc.scrollTop + 0.5) sc.scrollTop = target;    // 올라가진 않고, 필요할 때만 따라간다
+    };
+    const finish = ()=>{
+      if(done) return;
+      done = true;
+      finishTypeOut(idx, el, full);
+    };
+    const step = ()=>{
+      if(done) return;
+      if(token !== typeToken || state.typeIdx !== idx || !el.isConnected){ return; }
+      const t = ((window.performance && performance.now) ? performance.now() : Date.now()) - t0;
+      const p = Math.min(1, t / dur);
+      const eased = 1 - Math.pow(1 - p, 1.6);      // 끝으로 갈수록 부드럽게 감속
+      const want = Math.min(n, Math.max(shown + 1, Math.round(eased * n)));
+      if(want !== shown){
+        shown = want;
+        // 매 프레임 다시 그리면 무거우니 45ms 간격으로만 색인한다.
+        if(t - lastPaint > 45 || shown >= n){ lastPaint = t; paintTyped(shown); pin(); }
+      }
+      if(shown < n){ requestAnimationFrame(step); return; }
+      finish();
+    };
+    requestAnimationFrame(step);
+    // 화면이 가려져 rAF가 멈춰도 답변이 반쯤 잘린 채로 남지 않게 마감 예약
+    setTimeout(()=>{ if(token === typeToken) finish(); }, dur + 900);
+  }
+  function finishTypeOut(idx, el, full){
+    if(state.typeIdx === idx) state.typeIdx = null;
+    if(el && el.isConnected){
+      el.classList.remove("typing");
+      el.removeAttribute("data-type-idx");
+      el.innerHTML = mdToHtml(full);
+      el.querySelectorAll("pre.code").forEach(pre=>{
+        if(pre.querySelector(".code-copy")) return;
+        const btn = document.createElement("button");
+        btn.type = "button"; btn.className = "code-copy"; btn.textContent = "복사";
+        btn.addEventListener("click", ()=>{
+          const code = pre.querySelector("code");
+          copyText(code ? code.textContent : pre.textContent, "코드를 복사했어요");
+        });
+        pre.appendChild(btn);
+      });
+    }
+    const msg = el && el.closest ? el.closest(".msg") : null;
+    if(msg) msg.classList.remove("is-typing");
   }
 
   /* ================= 대화 렌더 ================= */
@@ -2777,9 +2910,11 @@ window.__CFG__ = {"version":"5.1.0","presets":[{"id":"free","emoji":"🛡️","l
       .filter(x=>x && x.length<=80).slice(0,3);
     return {text: src.slice(0, m.index).trim(), followups: items};
   }
-  function renderChat(){
+  function renderChat(opts){
     const box = $("chatIn");
     const msgs = state.conv.messages;
+    // 새로 그리는 중에 이전 답변의 타이핑이 돌고 있으면 멈춘다(다음 그리기에서 완성형으로 나온다).
+    if(state.typeIdx != null && !(opts && opts.typing)){ typeToken++; state.typeIdx = null; }
     if(!msgs.length){ box.innerHTML = emptyHtml(); bindEmpty(); renderHeader(); return; }
 
     box.innerHTML = msgs.map((m,idx)=> m.role==="user" ? userHtml(m, idx) : aiHtml(m, idx)).join("");
@@ -2837,7 +2972,9 @@ window.__CFG__ = {"version":"5.1.0","presets":[{"id":"free","emoji":"🛡️","l
         if(el){ el.classList.add("msg-hit"); jumped = true; requestAnimationFrame(()=>{ try{ el.scrollIntoView({block:"center"}); }catch(e){} }); }
       }
     }
-    if(!jumped) requestAnimationFrame(()=>scrollBottom());
+    if(jumped) return;
+    if(opts && opts.anchor != null) requestAnimationFrame(()=>anchorToAnswer(opts.anchor));
+    else requestAnimationFrame(()=>scrollBottom());
   }
   function emptyHtml(){
     // 빈 화면에는 작은 방패 로고와 인사 한 줄만 둔다.
@@ -2872,18 +3009,20 @@ window.__CFG__ = {"version":"5.1.0","presets":[{"id":"free","emoji":"🛡️","l
     let body = "";
     // 저장된 예전 답변에 `[[다음]]` 줄이 남아 있어도 화면에는 보이지 않게 한다.
     const shownText = splitFollowups(m.text || "").text;
-    if(shownText) body = '<div class="md">'+mdToHtml(shownText)+'</div>';
-    // 가동 중인 질문: 단계명 + 진행률 + 진행 바 + 경과 초
+    const isTyping = (state.typeIdx === idx) && !!shownText;
+    if(isTyping) body = '<div class="md typing" data-type-idx="'+idx+'"></div>';
+    else if(shownText) body = '<div class="md">'+mdToHtml(shownText)+'</div>';
+    // 가동 중인 질문: 챗지피티식 점 깜빡임 + 실시간 퍼센트 + 단계명(테두리·막대 없음)
     let prog = "";
     if(m.pending){
-      const pct = Math.max(1, Math.min(95, Math.round(m.progPct || 6)));
+      const pct = Math.max(0, Math.min(99, Math.round(m.progPct || 0)));
       prog = '<div class="prog" data-prog="'+idx+'">'+
-        '<div class="prog-top"><span class="prog-stage">'+esc(m.progStage || "질문 파악 중")+'</span>'+
-        '<span class="prog-pct">'+pct+'%</span></div>'+
-        '<div class="prog-bar"><i style="width:'+pct+'%"></i></div>'+
-        '<div class="prog-foot"><span class="prog-time">경과 0:00</span>'+
-        '<button class="prog-stop" type="button" data-act="stop-job" data-job="'+esc(m.jid||"")+'">⏹ 중지</button>'+
-        '<span class="sp">최대 60초</span></div></div>';
+        '<span class="dots" aria-hidden="true"><i></i><i></i><i></i></span>'+
+        '<span class="prog-pct">'+pct+'%</span>'+
+        '<span class="prog-stage">'+esc(m.progStage || "질문 파악 중")+'</span>'+
+        '<button class="prog-stop" type="button" data-act="stop-job" data-job="'+esc(m.jid||"")+'" aria-label="생성 중지" title="중지">'+
+          '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="2"/></svg>'+
+        '</button></div>';
     }
     let cards = "";
     if(m.cards && m.cards.length){
@@ -2925,7 +3064,7 @@ window.__CFG__ = {"version":"5.1.0","presets":[{"id":"free","emoji":"🛡️","l
     if(m.err){
       err = stopBoxHtml(m, idx);
     }
-    return '<div class="msg" data-midx="'+idx+'"><div class="ava">🛡️</div><div class="ai-body">'+
+    return '<div class="msg'+(isTyping?" is-typing":"")+'" data-midx="'+idx+'"><div class="ava">🛡️</div><div class="ai-body">'+
       '<div class="ai-name">'+esc(name)+model+'</div>'+prog+steps+body+ens+cards+srcs+err+pickle+fu+'</div></div>';
   }
 
@@ -3096,6 +3235,7 @@ window.__CFG__ = {"version":"5.1.0","presets":[{"id":"free","emoji":"🛡️","l
     ta.style.height = "auto";
     clearAttachment();
     state.regenTurn = 0;          // 새 질문은 모델 우선순위를 처음부터
+    state.userScrolledAt = 0;     // 방금 보낸 질문이 보이도록 아래로 따라간다
     if(isActiveConv(conv)) renderChat();
     await answerFor(conv, 0);
   }
@@ -3108,8 +3248,8 @@ window.__CFG__ = {"version":"5.1.0","presets":[{"id":"free","emoji":"🛡️","l
       role: m.role, text: histText(m), image: m._img || null
     }));
     const job = {id:newJobId(), convId:conv.id, conv:conv, abort:false, startedAt:now(), rotate: rotate||0, aiMsg:null};
-    const aiMsg = {role:"ai", text:"", ts: now(), err:false, img:"", cards:[], sources:[], steps:[], model:"", note:"",
-      pending:true, followups:[], jid:job.id, progPct:6, progStage:"질문 파악 중", progTarget:15, progStart:now()};
+    let aiMsg = {role:"ai", text:"", ts: now(), err:false, img:"", cards:[], sources:[], steps:[], model:"", note:"",
+      pending:true, followups:[], jid:job.id, progPct:0, progStage:"질문 파악 중", progTarget:15, progStart:now()};
     job.aiMsg = aiMsg;
     conv.messages.push(aiMsg);
     state.jobs[job.id] = job;
@@ -3138,7 +3278,12 @@ window.__CFG__ = {"version":"5.1.0","presets":[{"id":"free","emoji":"🛡️","l
       progWatch();
       syncComposer();
       if(isActiveConv(conv)){
-        renderChat();
+        // 답변이 도착하면 맨 아래로 튀지 않고 답변 첫 줄로 이동해 글적듯 출력한다.
+        const aiIdx = conv.messages.indexOf(aiMsg);
+        const typeText = (!aiMsg.err && String(aiMsg.text||"").trim()) ? splitFollowups(aiMsg.text).text : "";
+        state.typeIdx = typeText ? aiIdx : null;
+        renderChat({anchor: typeText ? aiIdx : null, typing: !!typeText});
+        if(typeText) typeOutAnswer(aiIdx, typeText);
       }else{
         markUnread(conv);
         toast("「" + clipText(conv.title || "대화", 18) + "」 답변이 도착했어요");
@@ -3260,8 +3405,9 @@ window.__CFG__ = {"version":"5.1.0","presets":[{"id":"free","emoji":"🛡️","l
       const calls = res.calls || [];
       if(!calls.length){
         progSet(job, "답변 작성 중", 92);
-        aiMsg.pending = false;      // 진행률 카드가 사라지고 답변이 보인다
-        paint();
+        // 단독 엔진이면 바로 답변으로 넘어가고, 교차검증·통합이 남아 있으면 진행 표시를 유지한 뒤
+        // 통합된 최종 답변을 마지막에 한 번만 출력한다(답변이 통째로 깜박했다가 다시 적히는 일 방지).
+        if(!job.ensTag){ aiMsg.pending = false; paint(); }
         return;
       }
       const results = [];
@@ -3320,17 +3466,20 @@ window.__CFG__ = {"version":"5.1.0","presets":[{"id":"free","emoji":"🛡️","l
     // 앙상블이 도는 동안에는 어느 엔진이 함께 보고 있는지 단계명 옆에 붙인다.
     if(stage && job.ensTag && stage.indexOf("⚡") < 0) stage = stage + " " + job.ensTag;
     if(stage) m.progStage = stage;
-    if(target != null) m.progTarget = Math.max(m.progTarget || 0, Math.min(95, target));
-    if(m.progPct == null) m.progPct = 6;
+    if(target != null) m.progTarget = Math.max(m.progTarget || 0, Math.min(99, target));
+    if(m.progPct == null) m.progPct = 0;
     progPaint(m);
     progWatch();
   }
   function progTick(job){
     const m = job && job.aiMsg;
     if(!m || !m.pending) return;
-    const target = Math.min(95, m.progTarget || 15);
-    const cur = m.progPct || 6;
-    m.progPct = cur < target ? Math.min(target, cur + Math.max(0.5, (target - cur) * 0.18)) : Math.min(95, cur + 0.06);
+    const target = Math.min(99, m.progTarget || 15);
+    const cur = m.progPct || 0;
+    // 단계 목표까지는 빠르게 올라가고, 기다리는 동안에는 99%를 향해 천천히 기어간다.
+    m.progPct = cur < target
+      ? Math.min(target, cur + Math.max(0.6, (target - cur) * 0.18))
+      : Math.min(99, cur + Math.max(0.35, (99 - cur) * 0.05));
     progPaint(m);
   }
   function progPaint(m){
@@ -3339,15 +3488,9 @@ window.__CFG__ = {"version":"5.1.0","presets":[{"id":"free","emoji":"🛡️","l
     if(idx < 0) return;
     const el = document.querySelector('[data-prog="'+idx+'"]');
     if(!el) return;
-    const pct = Math.max(1, Math.min(95, Math.round(m.progPct || 0)));
+    const pct = Math.max(0, Math.min(99, Math.round(m.progPct || 0)));
     const st = el.querySelector('.prog-stage'); if(st) st.textContent = m.progStage || "";
     const pc = el.querySelector('.prog-pct'); if(pc) pc.textContent = pct + "%";
-    const bar = el.querySelector('.prog-bar i'); if(bar) bar.style.width = pct + "%";
-    const tm = el.querySelector('.prog-time');
-    if(tm){
-      const s = Math.max(0, Math.round((now() - (m.progStart || now()))/1000));
-      tm.textContent = "경과 " + Math.floor(s/60) + ":" + String(s%60).padStart(2,"0");
-    }
   }
   function updateSidebarJobs(){
     const box = $("convList");
@@ -3355,7 +3498,7 @@ window.__CFG__ = {"version":"5.1.0","presets":[{"id":"free","emoji":"🛡️","l
     Object.keys(state.jobs).forEach(id=>{
       const j = state.jobs[id];
       const el = box.querySelector('[data-sprog="'+j.convId+'"]');
-      if(el) el.textContent = "⏳ " + Math.max(1, Math.round(j.aiMsg.progPct || 6)) + "%";
+      if(el) el.textContent = "⏳ " + Math.max(0, Math.round(j.aiMsg.progPct || 0)) + "%";
     });
   }
   function stopJob(jobId){
@@ -4290,7 +4433,12 @@ window.__CFG__ = {"version":"5.1.0","presets":[{"id":"free","emoji":"🛡️","l
     $("btnAttach").addEventListener("click", pickImage);
     $("fileInput").addEventListener("change",(e)=>{ const f=e.target.files && e.target.files[0]; handleFile(f); e.target.value=""; });
     $("attachClear").addEventListener("click", clearAttachment);
-    $("chatScroll").addEventListener("scroll",()=>{ $("topbar").classList.toggle("scrolled", $("chatScroll").scrollTop>4); });
+    const _cs = $("chatScroll");
+    _cs.addEventListener("scroll", ()=>{ $("topbar").classList.toggle("scrolled", _cs.scrollTop>4); });
+    // 사용자가 직접 올려 읽는 중인지 표시 — 자동 스크롤이 읽던 곳을 빼앗지 않게 한다.
+    const _markUserScroll = ()=>{ state.userScrolledAt = now(); };
+    _cs.addEventListener("touchmove", _markUserScroll, {passive:true});
+    _cs.addEventListener("wheel", _markUserScroll, {passive:true});
     document.addEventListener("visibilitychange",()=>{
       if(document.visibilityState === "visible"){
         refreshPickleUI();
