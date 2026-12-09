@@ -3846,31 +3846,30 @@ window.__CFG__ = {"version":"4.2.0","presets":[{"id":"free","emoji":"🛡️","l
   }
   function blogDraftById(id){ return BLOG_DRAFTS.find(d => d.id === id) || null; }
 
-  // navigator.clipboard 우선, 막히면 textarea + execCommand, 그마저 막히면 글자를 띄워 직접 선택하게 한다.
+  // 복사 — ① textarea + execCommand(앱 화면·안드로이드 웹뷰에서 확실히 동작)
+  //        ② navigator.clipboard ③ 둘 다 막히면 글자를 띄워 길게 눌러 선택하게 한다.
   function blogCopy(text, msg){
-    const legacy = function(){
-      let ok = false;
-      try{
-        const ta = document.createElement("textarea");
-        ta.value = text;
-        ta.setAttribute("readonly", "readonly");
-        ta.style.position = "fixed"; ta.style.top = "0"; ta.style.left = "0";
-        ta.style.width = "1px"; ta.style.height = "1px";
-        ta.style.opacity = "0.01"; ta.style.fontSize = "16px";
-        document.body.appendChild(ta);
-        ta.focus(); ta.select();
-        try{ ta.setSelectionRange(0, text.length); }catch(e){}
-        ok = document.execCommand("copy");
-        document.body.removeChild(ta);
-      }catch(e){ ok = false; }
-      if(ok){ toast(msg); return; }
-      showPlainText(text, msg);
-    };
+    let ok = false;
+    let ta = null;
+    try{
+      ta = document.createElement("textarea");
+      ta.value = text;
+      ta.setAttribute("readonly", "readonly");
+      ta.style.position = "fixed"; ta.style.top = "0"; ta.style.left = "0";
+      ta.style.width = "1px"; ta.style.height = "1px";
+      ta.style.opacity = "0.01"; ta.style.fontSize = "16px";
+      document.body.appendChild(ta);
+      ta.focus(); ta.select();
+      try{ ta.setSelectionRange(0, text.length); }catch(e){}
+      ok = document.execCommand("copy");
+    }catch(e){ ok = false; }
+    try{ if(ta && ta.parentNode) ta.parentNode.removeChild(ta); }catch(e){}
+    if(ok){ toast(msg); return; }
     if(navigator.clipboard && navigator.clipboard.writeText){
-      navigator.clipboard.writeText(text).then(function(){ toast(msg); }, legacy);
-    }else{
-      legacy();
+      navigator.clipboard.writeText(text).then(function(){ toast(msg); }, function(){ showPlainText(text, msg); });
+      return;
     }
+    showPlainText(text, msg);
   }
 
   function blogOpenSheet(){
