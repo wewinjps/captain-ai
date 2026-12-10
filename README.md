@@ -22,6 +22,7 @@
 ### v5.4.0에서 달라진 점 (최강 무료 엔진 재정비 · 실제 응답 검증)
 
 - **실제로 답하는 엔진만 남겼습니다.** 2026-12-10 실호출 기준 — Gemini(`gemini-3.5-flash-lite` 0.6초 · `flash-lite-latest` 1.5초 · `3.5-flash` 2.4초), Groq(`openai/gpt-oss-120b` 0.5초 · `gpt-oss-20b`), OpenRouter(무료 모델), **ChatGPT(GitHub Models — `openai/gpt-4o`·`gpt-4.1`)**. Cerebras·Mistral은 무료 API 티어가 없어져(카드·구독 필수) 목록에서 뺐습니다.
+- **ChatGPT(GitHub Models)는 피클 앱(미니앱)에서 작동**: `models.github.ai` 는 브라우저 직접 호출에 CORS 헤더를 주지 않아, 독립 웹(PWA)에서는 이 엔진을 부르지 않고 `피클 앱에서 사용`으로 표시합니다. 피클 앱은 서버(백엔드)가 대신 불러 `openai/gpt-4o`·`gpt-4.1`을 씁니다.
 - **없어진 모델 이름 교체**: `gemini-2.5-flash`·`2.0-flash`는 404(신규 사용자 제공 중단), `llama-3.3-70b-versatile`은 404(퇴역)이라 더 이상 부르지 않습니다.
 - **OpenRouter 1순위 교체**: `meta/muse-ember`가 짧은 답에서 본문이 비어 나오는(토큰을 추론에 다 씀) 문제가 있어 Gemma 4 → Nemotron 3 Nano → Liquid LFM 순으로 바꿨습니다.
 - **키가 하나도 없어도 답합니다**: 마지막 구급차 **Pollinations**(독일 · 가입·키 불필요, OpenAI GPT-6 Luna)가 자동으로 답합니다. 무료 한도는 IP당 45초에 1회입니다.

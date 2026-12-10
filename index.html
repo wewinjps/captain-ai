@@ -3055,7 +3055,7 @@ window.__CFG__ = {"version":"5.4.0","presets":[{"id":"free","emoji":"🛡️","l
         const ms = (r.ok && r.ms) ? " · " + (r.ms/1000).toFixed(1) + "초" : "";
         const why = r.ok ? "" : " · " + esc(String(r.detail||"응답 없음").slice(0,70));
         return "<div>" + mark + " <b>" + label[r.provider] + "</b>" + ms + why + "</div>";
-      }).join("") + (sorted.length < 5 ? '<div style="color:var(--ink-3)">…</div>' : "");
+      }).join("") + (sorted.length < order.length ? '<div style="color:var(--ink-3)">…</div>' : "");
     };
     paint();
     try{
