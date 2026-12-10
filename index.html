@@ -2719,10 +2719,14 @@ window.__CFG__ = {"version":"5.4.0","presets":[{"id":"free","emoji":"🛡️","l
   /* 키가 401·403으로 거부된 엔진은 30분간 교차검증에서 빼 둔다(매 질문마다 헛손질 방지). */
   function ensDead(p){ try{ return Date.now() - (+sessionStorage.getItem("mas.ensDead."+p)||0) < 1800000; }catch(e){ return false; } }
   function ensMarkDead(p){ try{ sessionStorage.setItem("mas.ensDead."+p, String(Date.now())); }catch(e){} }
+  /* 이 실행 환경에서 쓸 수 있는 엔진 순서.
+     GitHub Models 는 응답에 CORS 헤더를 주지 않아 브라우저(독립 웹)에서는 부를 수 없다 —
+     서버가 대신 부르는 피클 앱(미니앱)에서만 쓴다. */
+  function ensOrder(){ return PWA ? ENS.order.filter(p=>p !== "github") : ENS.order.slice(); }
   /* 키가 있는 엔진만 */
   function ensKeyed(){
     const k = ensKeysAll();
-    const all = ENS.order.filter(p=>!!ensKeyOf(p, k));
+    const all = ensOrder().filter(p=>!!ensKeyOf(p, k));
     const alive = all.filter(p=>!ensDead(p));
     return alive.length ? alive : all;
   }
@@ -3041,7 +3045,7 @@ window.__CFG__ = {"version":"5.4.0","presets":[{"id":"free","emoji":"🛡️","l
     if(btn){ btn.disabled = true; btn.textContent = "점검 중…"; }
     if(badge){ badge.className = "badge"; badge.textContent = "점검 중"; }
     list.innerHTML = '<span style="color:var(--ink-3)">Gemini · Groq · OpenRouter · 무키 백업에 실제로 물어보는 중…</span>';
-    const order = ["gemini","groq","github","openrouter","pollinations"];
+    const order = PWA ? ["gemini","groq","openrouter","pollinations"] : ["gemini","groq","github","openrouter","pollinations"];
     const label = {gemini:"Gemini", groq:"Groq", github:"ChatGPT(GitHub)", openrouter:"OpenRouter", pollinations:"무키 백업"};
     let rows = [];
     const paint = ()=>{
@@ -4548,6 +4552,14 @@ window.__CFG__ = {"version":"5.4.0","presets":[{"id":"free","emoji":"🛡️","l
     bindEnsKey("groqKeyInp", LS.groqKey, "groqKeyBadge");
     bindEnsKey("orKeyInp", ENS.ls.openrouter, "orKeyBadge");
     bindEnsKey("ghKeyInp", ENS.ls.github, "ghKeyBadge");
+    if(PWA){
+      const ghNote = $("ghKeyBadge");
+      if(ghNote && readStr(ENS.ls.github, "")){
+        ghNote.className = "badge";
+        ghNote.textContent = "피클 앱에서 사용";
+        ghNote.title = "GitHub Models 는 브라우저 직접 호출을 막습니다(CORS). 피클 앱(미니앱)에서는 서버가 대신 불러 ChatGPT 가 답합니다.";
+      }
+    }
     if($("engCheckBtn") && !$("engCheckBtn").dataset.bound){
       $("engCheckBtn").dataset.bound = "1";
       $("engCheckBtn").addEventListener("click", ()=>{ checkEngines(); });
