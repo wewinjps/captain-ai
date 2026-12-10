@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""캡틴 AI v5.0.0 → 독립 웹(PWA) 빌드.
+"""캡틴 AI v5.3.1 → 독립 웹(PWA) 빌드.
 
 원본(products/my-ai-studio/index.html)은 읽기만 하고 절대 쓰지 않는다.
 같은 폴더의 pwa-direct.js · cfg.json 을 index.html 안에 넣어 정적 한 장으로 만든다.
@@ -97,8 +97,8 @@ html = once(html, marker, engine.rstrip(), "pwa engine")
 # 5) 푸터 문구 — 정적 웹 버전 표기
 html = once(
     html,
-    '<span id="verLine">v5.3.0</span> · 미국·유럽산 무료 멀티 AI · 최강 교차검증 · Gemini+Groq+GitHub+Mistral',
-    '<span id="verLine">v5.3.0</span> · 웹(PWA) · 미국·유럽산 무료 AI 직결 · 최강 교차검증',
+    '<span id="verLine">v5.3.1</span> · 미국·유럽산 무료 멀티 AI · 최강 교차검증 · Gemini+Groq+GitHub+Mistral',
+    '<span id="verLine">v5.3.1</span> · 웹(PWA) · 미국·유럽산 무료 AI 직결 · 최강 교차검증',
     "version line",
 )
 
