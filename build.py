@@ -97,8 +97,8 @@ html = once(html, marker, engine.rstrip(), "pwa engine")
 # 5) 푸터 문구 — 정적 웹 버전 표기
 html = once(
     html,
-    '<span id="verLine">v5.3.1</span> · 미국·유럽산 무료 멀티 AI · 최강 교차검증 · Gemini+Groq+GitHub+Mistral',
-    '<span id="verLine">v5.3.1</span> · 웹(PWA) · 미국·유럽산 무료 AI 직결 · 최강 교차검증',
+    '<span id="verLine">v5.4.0</span> · 무료 5엔진(제미나이·그록·챗지피티(GitHub)·오픈라우터·무키백업) · 최강 교차검증',
+    '<span id="verLine">v5.4.0</span> · 웹(PWA) · 무료 5엔진 직결(챗지피티·제미나이·그록·오픈라우터·무키백업)',
     "version line",
 )
 
