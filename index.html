@@ -704,8 +704,12 @@ window.__CFG__ = {"version":"5.3.1","presets":[{"id":"free","emoji":"🛡️","l
   .lv-grace{min-height:16px;margin-top:6px;font-size:11.4px;color:var(--ink-3);
     letter-spacing:-.01em;font-variant-numeric:tabular-nums;text-align:center;max-width:330px}
   .lv-grace:empty{visibility:hidden}
-  .lv-btn.now{background:var(--brand-soft);border-color:transparent}
-  .lv-btn.now[hidden]{display:none}
+  .lv-now{display:inline-flex;align-items:center;gap:6px;height:34px;padding:0 15px;margin-top:10px;
+    border-radius:999px;border:1px solid var(--line);background:var(--brand-soft);color:var(--ink);
+    font-size:12.6px;font-weight:700;letter-spacing:-.01em;transition:.13s}
+  .lv-now:active{transform:scale(.97)}
+  .lv-now[hidden]{display:none}
+  .lv-now .ic{font-size:13px;line-height:1}
 
   .lv-talk{position:relative;margin-top:20px;padding:0 2px;text-align:center;
     width:100%;max-height:26vh;overflow-y:auto;overscroll-behavior:contain}
@@ -926,15 +930,15 @@ window.__CFG__ = {"version":"5.3.1","presets":[{"id":"free","emoji":"🛡️","l
     <div class="lv-state" id="liveState">듣는 중</div>
     <div class="lv-heard" id="liveCap"></div>
     <div class="lv-grace" id="liveGrace" aria-live="polite"></div>
+    <button class="lv-now" id="liveSendNow" type="button" hidden>
+      <span class="ic" aria-hidden="true">⏎</span><span>바로 답하기</span>
+    </button>
     <div class="lv-talk" id="liveTalk">
       <div class="lv-ans" id="liveAns" aria-live="polite"></div>
     </div>
   </div>
 
   <footer class="lv-foot">
-    <button class="lv-btn now" id="liveSendNow" type="button" hidden title="기다리지 않고 지금 답하기">
-      <span class="ic" aria-hidden="true">⏎</span><span>바로 답하기</span>
-    </button>
     <button class="lv-btn" id="liveMute" type="button" aria-pressed="false" title="마이크 끄기·켜기">
       <span class="ic" id="liveMuteIco" aria-hidden="true">🎤</span><span id="liveMuteLbl">마이크 끄기</span>
     </button>
