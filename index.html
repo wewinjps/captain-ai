@@ -6635,6 +6635,13 @@ function sha256(ascii) {
       }, briefMins() * 60000);
     }
 
+    /* 피클 미니앱은 바깥 네트워크가 막혀 있어 이 미니앱의 서버(api/nh)가 대신 받아 온다 */
+    function isMini() { try { return location.protocol === "pickle:"; } catch (e) { return false; } }
+    function nhSrc(kind) {
+      if (isMini()) return "api/nh?w=" + kind;
+      return kind === "live" ? SRC_LIVE : (kind === "auto" ? SRC_AUTO : SRC_CONTEST);
+    }
+
     function getJson(url) {
       return new Promise(function (res) {
         var to = setTimeout(function () { res(null); }, 9000);
@@ -6664,7 +6671,10 @@ function sha256(ascii) {
         var live = document.getElementById("capBriefState");
         if (live) live.textContent = "나이트호크에서 최신 데이터를 읽는 중…";
       }
-      Promise.all([getJson(SRC_LIVE), getJson(SRC_AUTO), getText(SRC_CONTEST)]).then(function (r) {
+      Promise.all([getJson(nhSrc("live")), getJson(nhSrc("auto")), getText(nhSrc("contests"))]).then(function (r) {
+        if (!r[0] && isMini()) return Promise.all([getJson(SRC_LIVE), getJson(SRC_AUTO), getText(SRC_CONTEST)]);
+        return r;
+      }).then(function (r) {
         DATA.live = r[0] || DATA.live;
         DATA.auto = r[1] || DATA.auto;
         DATA.contests = parseContests(r[2] || "") || DATA.contests;
@@ -6813,7 +6823,9 @@ function sha256(ascii) {
     }
     function popUrl(item, style) {
       var seed = Math.floor(Math.random() * 1e6);
-      return "https://image.pollinations.ai/prompt/" + encodeURIComponent(popPrompt(item, style)) +
+      var pr = popPrompt(item, style);
+      if (isMini()) return "api/popimg?p=" + encodeURIComponent(pr) + "&seed=" + seed;
+      return "https://image.pollinations.ai/prompt/" + encodeURIComponent(pr) +
         "?model=flux&nologo=true&width=1024&height=1024&seed=" + seed;
     }
     function money(v) {
@@ -7087,8 +7099,10 @@ function sha256(ascii) {
       img.onerror = function () {
         POP.busy = false;
         popWaitUI();
-        popState("사진을 불러오지 못했습니다. 무료 이미지 서버는 IP당 45초에 1장이라 잠시 기다려야 합니다 · " +
-          Math.ceil(popRemain() / 1000) + "초 뒤 사진 다시를 눌러 주세요.");
+        popState(isMini()
+          ? "사진을 불러오지 못했습니다. 피클 앱 안에서는 서버 응답이 10초를 넘으면 끊깁니다. ‘사진 다시’를 누르거나, 웹 버전(https://wewinjps.github.io/captain-ai/)에서 만들면 확실합니다."
+          : "사진을 불러오지 못했습니다. 무료 이미지 서버는 IP당 45초에 1장이라 잠시 기다려야 합니다 · " +
+            Math.ceil(popRemain() / 1000) + "초 뒤 사진 다시를 눌러 주세요.");
       };
       img.src = popUrl(d.item, d.style);
     }
