@@ -2979,8 +2979,8 @@ window.__CFG__ = {"version":"5.4.0","presets":[{"id":"free","emoji":"🛡️","l
         if(alt) retry.push(build(p, alt));
       }
     });
-    // 첫 모델이 풀렸으면(404/한도) 같은 엔진의 두 번째 모델로 한 번 더.
-    if(!drafts.length && retry.length && now() < deadline - 1200 && !job.abort){
+    // 첫 모델이 429·404로 막혔으면(다른 초안이 있어도) 같은 엔진의 두 번째 모델로 한 번 더.
+    if(retry.length && now() < deadline - 1200 && !job.abort){
       const res2 = await ensExec(retry);
       retry.forEach((a, i)=>{
         const d = keep((res2 || [])[i], a.provider, a.model);
