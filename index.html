@@ -6550,6 +6550,7 @@ function sha256(ascii) {
           '<b>🛡️ ADMIN MODE</b><i>평세 전용</i>' +
           '<button type="button" data-ct="brief" class="on">📊 관리자</button>' +
           '<button type="button" data-ct="gen">💬 일반창</button>' +
+          '<button type="button" data-ct="pop">🛒 POP</button>' +
           '<span class="cap-admclock" id="capAdmClock">' + clock(IDLEMS) + "</span>" +
           '<button type="button" class="cap-admx" id="capAdmOut" aria-label="관리자 로그아웃">✕</button>';
         h.appendChild(bar);
@@ -6557,8 +6558,10 @@ function sha256(ascii) {
           var b = e.target.closest ? e.target.closest("[data-ct]") : null;
           if (!b) return;
           if (!guard()) return;
-          if (b.getAttribute("data-ct") === "brief") { tab = "brief"; openConsole(); }
-          else { tab = "gen"; hideBrief(); }
+          var ct = b.getAttribute("data-ct");
+          if (ct === "brief") { tab = "brief"; hidePop(); openConsole(); }
+          else if (ct === "pop") { tab = "pop"; hideBrief(); showPop(); }
+          else { tab = "gen"; hideBrief(); hidePop(); }
         });
         document.getElementById("capAdmOut").addEventListener("click", function () {
           if (!guard()) return;
@@ -6567,8 +6570,28 @@ function sha256(ascii) {
         });
       }
       startClock();
-      if (tab === "brief") showBrief();
-      else hideBrief();
+      if (tab === "brief") { hidePop(); showBrief(); }
+      else if (tab === "pop") { hideBrief(); showPop(); }
+      else { hideBrief(); hidePop(); }
+      /* 모든 관리자 동작 전에 세션 재검증 */
+      if (!h._guard) {
+        h._guard = 1;
+        ["click", "keydown", "submit"].forEach(function (ev) {
+          h.addEventListener(ev, function (e) {
+            if (!guard()) { try { e.preventDefault(); e.stopPropagation(); } catch (err) {} }
+          }, true);
+        });
+        h.addEventListener("input", function () { sessionTouch(); }, true);
+      }
+    }
+
+    function hidePop() {
+      var p = document.getElementById("capAdmPop");
+      if (p) p.classList.remove("on");
+      var bar = document.getElementById("capAdmBar");
+      if (bar) Array.prototype.forEach.call(bar.querySelectorAll("[data-ct]"), function (b) {
+        if (b.getAttribute("data-ct") === "pop") b.classList.remove("on");
+      });
     }
 
     function hideBrief() {
@@ -6757,6 +6780,349 @@ function sha256(ascii) {
       });
     }
 
+
+    /* ═════════ 🛒 마트 POP 스튜디오 (관리자 전용) ═════════
+       입력 → Pollinations 실사 사진 → 1080×1520 캔버스 합성 → 1MB 이하 저장 */
+    var POP_W = 1080, POP_H = 1520, POP_MAX = 1000 * 1024;
+    var POP_KEY = { "딸기": "fresh red strawberries", "사과": "fresh red apples", "배": "fresh Korean pears",
+      "감귤": "fresh mandarin oranges", "귤": "fresh mandarin oranges", "바나나": "fresh bananas",
+      "포도": "fresh grapes", "수박": "a whole watermelon", "참외": "Korean chamoe melons",
+      "토마토": "fresh ripe tomatoes", "오이": "fresh cucumbers", "상추": "fresh lettuce leaves",
+      "양배추": "a fresh cabbage", "당근": "fresh carrots", "감자": "fresh potatoes", "양파": "fresh onions",
+      "대파": "fresh green onions", "버섯": "fresh mushrooms", "계란": "fresh brown eggs",
+      "우유": "a bottle of fresh milk", "두부": "a block of fresh tofu", "고기": "fresh raw beef",
+      "삼겹살": "fresh pork belly slices", "닭": "fresh raw chicken", "생선": "fresh whole fish",
+      "새우": "fresh raw shrimp", "김치": "Korean kimchi in a bowl", "라면": "instant ramen packs",
+      "쌀": "a bag of Korean rice", "복숭아": "fresh peaches", "자두": "fresh plums", "키위": "fresh kiwis",
+      "블루베리": "fresh blueberries", "방울토마토": "cherry tomatoes", "무": "a fresh daikon radish" };
+
+    function popEnglish(item) {
+      var t = String(item || "");
+      var hit = "";
+      Object.keys(POP_KEY).forEach(function (k) { if (!hit && t.indexOf(k) >= 0) hit = POP_KEY[k]; });
+      return hit || "fresh grocery produce";
+    }
+    function popPrompt(item, style) {
+      var subj = popEnglish(item);
+      var bg = style === "studio"
+        ? "clean white and cream studio background, soft shadows, minimal props, commercial advertising look"
+        : "close-up with fresh water droplets, dew, crisp texture, natural daylight, shallow depth of field";
+      return "ultra-realistic commercial food photography, " + subj +
+        ", " + bg + ", no text, no watermark, no logo, no price tag, no people, " +
+        "high resolution product packshot, centered composition, appetizing, premium supermarket advertisement";
+    }
+    function popUrl(item, style) {
+      var seed = Math.floor(Math.random() * 1e6);
+      return "https://image.pollinations.ai/prompt/" + encodeURIComponent(popPrompt(item, style)) +
+        "?model=flux&nologo=true&width=1024&height=1024&seed=" + seed;
+    }
+    function money(v) {
+      var d = String(v == null ? "" : v).replace(/[^\d]/g, "");
+      if (!d) return "";
+      return d.replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+    }
+    function fitFont(ctx, text, maxW, start, weight, family) {
+      var size = start;
+      while (size > 30) {
+        ctx.font = weight + " " + size + "px " + family;
+        if (ctx.measureText(text).width <= maxW) break;
+        size -= 4;
+      }
+      return size;
+    }
+    function roundRect(ctx, x, y, w, h, r) {
+      var rr = Math.min(r, w / 2, h / 2);
+      ctx.beginPath();
+      ctx.moveTo(x + rr, y);
+      ctx.arcTo(x + w, y, x + w, y + h, rr);
+      ctx.arcTo(x + w, y + h, x, y + h, rr);
+      ctx.arcTo(x, y + h, x, y, rr);
+      ctx.arcTo(x, y, x + w, y, rr);
+      ctx.closePath();
+    }
+    function drawCover(ctx, img, x, y, w, h, r) {
+      var ir = img.width / img.height, rr = w / h, sw, sh, sx, sy;
+      if (ir > rr) { sh = img.height; sw = sh * rr; sx = (img.width - sw) / 2; sy = 0; }
+      else { sw = img.width; sh = sw / rr; sx = 0; sy = (img.height - sh) * 0.45; }
+      ctx.save();
+      roundRect(ctx, x, y, w, h, r);
+      ctx.clip();
+      ctx.drawImage(img, sx, sy, sw, sh, x, y, w, h);
+      ctx.restore();
+      ctx.save();
+      roundRect(ctx, x, y, w, h, r);
+      ctx.strokeStyle = "rgba(0,0,0,.10)";
+      ctx.lineWidth = 2;
+      ctx.stroke();
+      ctx.restore();
+    }
+    var FONT = 'Pretendard, "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", sans-serif';
+
+    function composePop(img, d) {
+      var c = document.createElement("canvas");
+      c.width = POP_W; c.height = POP_H;
+      var ctx = c.getContext("2d");
+      var g = ctx.createLinearGradient(0, 0, 0, POP_H);
+      if (d.style === "studio") { g.addColorStop(0, "#ffffff"); g.addColorStop(1, "#f3efe6"); }
+      else { g.addColorStop(0, "#fff8ec"); g.addColorStop(1, "#ffe7cf"); }
+      ctx.fillStyle = g; ctx.fillRect(0, 0, POP_W, POP_H);
+
+      /* 배지 */
+      var badge = String(d.badge || "그린마트 특가세일!").slice(0, 22);
+      ctx.font = "900 54px " + FONT;
+      var bw = Math.min(POP_W - 120, ctx.measureText(badge).width + 96), bh = 96;
+      var bx = (POP_W - bw) / 2, by = 70;
+      var bg2 = ctx.createLinearGradient(bx, by, bx, by + bh);
+      bg2.addColorStop(0, "#F0453A"); bg2.addColorStop(1, "#C41E14");
+      ctx.fillStyle = bg2;
+      ctx.shadowColor = "rgba(196,30,20,.28)"; ctx.shadowBlur = 26; ctx.shadowOffsetY = 10;
+      roundRect(ctx, bx, by, bw, bh, 48); ctx.fill();
+      ctx.shadowColor = "transparent"; ctx.shadowBlur = 0; ctx.shadowOffsetY = 0;
+      ctx.fillStyle = "#fff"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+      ctx.font = "900 54px " + FONT;
+      ctx.fillText(badge, POP_W / 2, by + bh / 2 + 2);
+
+      /* 품목명 (최대 2줄) */
+      var item = String(d.item || "오늘의 특가").slice(0, 40);
+      var words = item.split(" ");
+      var lines = [], cur = "";
+      ctx.font = "900 92px " + FONT;
+      words.forEach(function (w) {
+        var next = cur ? cur + " " + w : w;
+        if (ctx.measureText(next).width > POP_W - 120 && cur) { lines.push(cur); cur = w; }
+        else cur = next;
+      });
+      if (cur) lines.push(cur);
+      if (lines.length > 2) { lines = [lines[0], lines.slice(1).join(" ")]; }
+      var fs = fitFont(ctx, lines.reduce(function (a, b) { return a.length > b.length ? a : b; }, ""), POP_W - 120, 92, "900", FONT);
+      ctx.font = "900 " + fs + "px " + FONT;
+      ctx.fillStyle = "#171512";
+      var ly = lines.length > 1 ? 250 : 290;
+      lines.forEach(function (ln, i) { ctx.fillText(ln, POP_W / 2, ly + i * (fs * 1.16)); });
+
+      var afterItem = ly + (lines.length - 1) * (fs * 1.16);
+
+      /* 정상가 — 회색 취소선 */
+      if (d.old) {
+        var oldTxt = money(d.old) + "원";
+        ctx.font = "800 56px " + FONT;
+        ctx.fillStyle = "#8d8a84";
+        var oy = Math.max(430, afterItem + 104);
+        ctx.fillText(oldTxt, POP_W / 2, oy);
+        var ow = ctx.measureText(oldTxt).width;
+        ctx.strokeStyle = "#8d8a84"; ctx.lineWidth = 5;
+        ctx.beginPath(); ctx.moveTo(POP_W / 2 - ow / 2 - 6, oy - 2); ctx.lineTo(POP_W / 2 + ow / 2 + 6, oy - 2); ctx.stroke();
+      }
+
+      /* 특가 — 초대형 빨강 */
+      var newTxt = d.new ? (money(d.new) || "특가") : "특가";
+      var nfs = fitFont(ctx, newTxt, POP_W - 300, 168, "900", FONT);
+      ctx.font = "900 " + nfs + "px " + FONT;
+      var nw = ctx.measureText(newTxt).width;
+      ctx.font = "900 " + Math.round(nfs * 0.44) + "px " + FONT;
+      var uw = ctx.measureText("원").width;
+      var total = nw + uw + 12;
+      var nx = (POP_W - total) / 2;
+      var ny = (d.old ? Math.max(430, afterItem + 104) : Math.max(380, afterItem + 90)) + 118 + nfs * 0.28;
+      ctx.fillStyle = "#E02318"; ctx.textAlign = "left";
+      ctx.font = "900 " + nfs + "px " + FONT;
+      ctx.fillText(newTxt, nx, ny);
+      ctx.font = "900 " + Math.round(nfs * 0.44) + "px " + FONT;
+      ctx.fillText("원", nx + nw + 12, ny - nfs * 0.04);
+
+      /* 사진 */
+      var py = Math.max(720, ny + 74);
+      var ph = POP_H - py - 48;
+      if (ph < 420) { ph = 420; py = POP_H - ph - 48; }
+      ctx.textAlign = "center";
+      drawCover(ctx, img, 40, py, POP_W - 80, ph, 44);
+
+      /* 워터마크 없음 — 매장명은 배지에만 */
+      return c;
+    }
+
+    function blobSize(c, quality, done) {
+      c.toBlob(function (bl) { done(bl); }, "image/jpeg", quality);
+    }
+    function encodePop(c, done) {
+      var qs = [0.9, 0.82, 0.74, 0.66, 0.58], i = 0;
+      function step() {
+        if (i >= qs.length) {
+          /* 그래도 크면 10%씩 줄여 다시 */
+          var c2 = document.createElement("canvas");
+          c2.width = Math.round(c.width * 0.9); c2.height = Math.round(c.height * 0.9);
+          c2.getContext("2d").drawImage(c, 0, 0, c2.width, c2.height);
+          c = c2; i = 0;
+          if (c.width < 600) return done(null, 0);
+        }
+        blobSize(c, qs[i++], function (bl) {
+          if (bl && bl.size <= POP_MAX) return done(bl, c.width);
+          step();
+        });
+      }
+      step();
+    }
+
+    var POP = { blob: null, url: "", w: 0, busy: false };
+
+    function showPop() {
+      var h = host(), p = document.getElementById("capAdmPop");
+      if (!p) {
+        p = el("div", "cap-pop");
+        p.id = "capAdmPop";
+        p.innerHTML =
+          '<div class="cap-phead"><b>🛒 마트 POP 스튜디오</b><span>관리자 전용 · 그린마트</span></div>' +
+          '<label class="cap-plab">매장 배지</label>' +
+          '<input id="popBadge" type="text" maxlength="22" value="그린마트 특가세일!">' +
+          '<label class="cap-plab">품목·규격</label>' +
+          '<input id="popItem" type="text" maxlength="40" value="딸기 1소쿠리 (500g)">' +
+          '<div class="cap-prow"><div><label class="cap-plab">정상가</label><input id="popOld" type="text" inputmode="numeric" value="15,000원"></div>' +
+          '<div><label class="cap-plab">특가</label><input id="popNew" type="text" inputmode="numeric" value="11,900원"></div></div>' +
+          '<label class="cap-plab">사진 스타일</label>' +
+          '<select id="popStyle"><option value="fresh">물기 맺힌 싱싱한 클로즈업</option>' +
+          '<option value="studio">깔끔한 화이트·크림 스튜디오 배경</option></select>' +
+          '<div class="cap-pacts"><button type="button" class="p" id="popGo">POP 만들기</button>' +
+          '<button type="button" id="popAgain" disabled>사진 다시</button>' +
+          '<button type="button" id="popSave" disabled>📥 POP 저장</button></div>' +
+          '<div class="cap-pstate" id="popState">품목·가격을 넣고 POP 만들기를 누르세요. 실사 사진을 불러와 1080×1520으로 합성합니다.</div>' +
+          '<div class="cap-pprev" id="popPrev"></div>' +
+          '<div class="cap-pacts"><button type="button" id="popAsk">🤖 피클에게 더 고화질 요청</button>' +
+          '<span class="cap-psize" id="popSize"></span></div>';
+        h.appendChild(p);
+        document.getElementById("popGo").addEventListener("click", function () { if (guard()) popMake(); });
+        document.getElementById("popAgain").addEventListener("click", function () { if (guard()) popMake(); });
+        document.getElementById("popSave").addEventListener("click", function () { if (guard()) popSave(); });
+        document.getElementById("popAsk").addEventListener("click", function () { if (guard()) popAsk(); });
+      }
+      p.classList.add("on");
+      var bar = document.getElementById("capAdmBar");
+      if (bar) Array.prototype.forEach.call(bar.querySelectorAll("[data-ct]"), function (b) {
+        b.classList.toggle("on", b.getAttribute("data-ct") === "pop");
+      });
+    }
+
+    function popState(msg) {
+      var s = document.getElementById("popState");
+      if (s) s.textContent = msg;
+    }
+
+    var POP_WAIT = 45000;   /* 무료 이미지 서버: IP당 45초에 1장 */
+    var popTimer = null;
+
+    function popRemain() {
+      var last = parseInt(ls("cap.pop.last", "0"), 10) || 0;
+      return Math.max(0, POP_WAIT - (nowMs() - last));
+    }
+    function popWaitUI() {
+      if (popTimer) { clearInterval(popTimer); popTimer = null; }
+      var left = popRemain();
+      if (left <= 0) return false;
+      var again = document.getElementById("popAgain");
+      var tick = function () {
+        var l = popRemain();
+        if (l <= 0) {
+          clearInterval(popTimer); popTimer = null;
+          if (again) { again.disabled = false; again.textContent = "사진 다시"; }
+          popState("이제 사진을 다시 만들 수 있습니다.");
+          return;
+        }
+        if (again) { again.disabled = true; again.textContent = "사진 다시 (" + Math.ceil(l / 1000) + "초)"; }
+      };
+      tick();
+      popTimer = setInterval(tick, 1000);
+      return true;
+    }
+
+    function popMake() {
+      if (POP.busy) return;
+      if (popRemain() > 0) {
+        popState("무료 이미지 서버는 IP당 45초에 1장입니다 · " + Math.ceil(popRemain() / 1000) + "초 뒤 다시 눌러 주세요.");
+        popWaitUI();
+        return;
+      }
+      var d = {
+        badge: (document.getElementById("popBadge") || {}).value || "그린마트 특가세일!",
+        item: (document.getElementById("popItem") || {}).value || "",
+        old: (document.getElementById("popOld") || {}).value || "",
+        new: (document.getElementById("popNew") || {}).value || "",
+        style: (document.getElementById("popStyle") || {}).value || "fresh"
+      };
+      if (!String(d.item).trim()) { popState("품목을 적어 주세요. 예: 딸기 1소쿠리 (500g)"); return; }
+      POP.busy = true;
+      POP.blob = null; POP.url = "";
+      sv("cap.pop.last", String(nowMs()));
+      var save = document.getElementById("popSave");
+      if (save) save.disabled = true;
+      document.getElementById("popSize").textContent = "";
+      popState("실사 사진을 불러오는 중… (10~25초)");
+      var img = new Image();
+      img.crossOrigin = "anonymous";
+      img.onload = function () {
+        popState("POP로 합성하는 중…");
+        try {
+          var c = composePop(img, d);
+          encodePop(c, function (bl, w) {
+            POP.busy = false;
+            if (!bl) { popState("이미지를 1MB 이하로 만들지 못했습니다. 사진 다시를 눌러 주세요."); return; }
+            POP.blob = bl; POP.w = w;
+            if (POP.url) { try { URL.revokeObjectURL(POP.url); } catch (e) {} }
+            POP.url = URL.createObjectURL(bl);
+            var prev = document.getElementById("popPrev");
+            prev.innerHTML = "";
+            var im = document.createElement("img");
+            im.src = POP.url; im.alt = "POP 미리보기";
+            prev.appendChild(im);
+            if (save) save.disabled = false;
+            document.getElementById("popAgain").disabled = false;
+            document.getElementById("popAgain").textContent = "사진 다시";
+            var kb = Math.round(bl.size / 1024);
+            document.getElementById("popSize").textContent = kb + " KB · " + w + "px 폭 · 1MB 이하";
+            popState("완성! 저장을 누르면 이 기기에 내려받습니다.");
+          });
+        } catch (e) {
+          POP.busy = false;
+          popState("합성 중 문제가 생겼습니다. 사진 다시를 눌러 주세요.");
+        }
+      };
+      img.onerror = function () {
+        POP.busy = false;
+        popWaitUI();
+        popState("사진을 불러오지 못했습니다. 무료 이미지 서버는 IP당 45초에 1장이라 잠시 기다려야 합니다 · " +
+          Math.ceil(popRemain() / 1000) + "초 뒤 사진 다시를 눌러 주세요.");
+      };
+      img.src = popUrl(d.item, d.style);
+    }
+
+    function popSave() {
+      if (!POP.blob) return;
+      var name = "그린마트-POP-" + String((document.getElementById("popItem") || {}).value || "상품")
+        .replace(/[^\w가-힣]+/g, "-").slice(0, 24) + "-" + new Date().toISOString().slice(0, 10) + ".jpg";
+      var a = document.createElement("a");
+      a.href = POP.url; a.download = name;
+      document.body.appendChild(a); a.click();
+      setTimeout(function () { if (a.parentNode) a.parentNode.removeChild(a); }, 400);
+      popState("저장했습니다 · " + Math.round(POP.blob.size / 1024) + " KB");
+    }
+
+    function popAsk() {
+      var item = (document.getElementById("popItem") || {}).value || "";
+      var old = (document.getElementById("popOld") || {}).value || "";
+      var nw = (document.getElementById("popNew") || {}).value || "";
+      var line = "그린마트 POP 더 고화질로 만들어줘 — 품목 " + item + ", 정상가 " + old + ", 특가 " + nw +
+        ". 실사 상품 사진(물기 맺힌 클로즈업, 텍스트 없는 사진) 위에 배지·품목명·취소선 정상가·초대형 특가만 얹은 1080×1520 POP, 파일 1MB 이하.";
+      var ok = false;
+      try { navigator.clipboard.writeText(line); ok = true; } catch (e) { ok = false; }
+      if (!ok) {
+        var ta = document.createElement("textarea");
+        ta.value = line;
+        ta.style.cssText = "position:fixed;left:-9999px;top:0";
+        document.body.appendChild(ta); ta.select();
+        try { document.execCommand("copy"); ok = true; } catch (e) {}
+        document.body.removeChild(ta);
+      }
+      popState(ok ? "요청 문장을 복사했습니다. 캡틴 AI 대화창에 붙여넣으세요." : "복사가 막힌 화면입니다. 아래 문장을 길게 눌러 복사하세요: " + line);
+    }
+
     /* ── 앱에 붙이기 ── */
     function mount() {
       if (!A || A._bound) return;
@@ -6873,6 +7239,21 @@ function sha256(ascii) {
         ".cap-gateacts{display:flex}",
         ".cap-gateacts .p{flex:1;border:0;border-radius:10px;background:linear-gradient(180deg,#8a6508,#6b4e06);color:#ffe9ad;font-family:inherit;font-size:12px;font-weight:800;padding:10px;cursor:pointer}",
         ".cap-gatest{margin-top:8px;font-size:11px;color:#B4232A;min-height:14px}",
+        ".cap-pop{position:fixed;inset:0;z-index:2147483292;display:none;overflow-y:auto;overscroll-behavior:contain;background:#f6f4ef;color:#171512;padding:calc(52px + env(safe-area-inset-top)) 12px calc(26px + env(safe-area-inset-bottom));font-family:Pretendard,-apple-system,\"Malgun Gothic\",sans-serif}",
+        ".cap-pop.on{display:block}",
+        ".cap-phead{display:flex;align-items:baseline;gap:8px;margin:0 0 10px}",
+        ".cap-phead b{font-size:16px;font-weight:900}.cap-phead span{font-size:10.5px;color:#6b6656}",
+        ".cap-plab{display:block;font-size:10.5px;font-weight:800;color:#6b6656;margin:0 0 3px}",
+        ".cap-pop input[type=text],.cap-pop select{width:100%;border:1px solid #ddd5c0;background:#fff;color:#171512;border-radius:10px;padding:9px 10px;font-family:inherit;font-size:13px;margin:0 0 8px}",
+        ".cap-prow{display:flex;gap:8px}.cap-prow > div{flex:1;min-width:0}",
+        ".cap-pacts{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:2px 0 8px}",
+        ".cap-pacts button{border:1px solid #ddd5c0;background:#fff;color:#171512;border-radius:10px;padding:9px 11px;font-family:inherit;font-size:11.5px;font-weight:800;cursor:pointer}",
+        ".cap-pacts button.p{background:linear-gradient(180deg,#8a6508,#6b4e06);color:#ffe9ad;border-color:#d9a520}",
+        ".cap-pacts button:disabled{opacity:.45;cursor:default}",
+        ".cap-pstate{font-size:11px;color:#5c5749;line-height:1.55;margin:2px 0 8px;min-height:16px}",
+        ".cap-psize{font-size:10.5px;color:#6b6656;font-weight:700}",
+        ".cap-pprev{margin:0 0 8px}.cap-pprev img{display:block;width:100%;max-width:420px;height:auto;border-radius:14px;border:1px solid #e0d8c4;box-shadow:0 10px 26px rgba(0,0,0,.12)}",
+                "@media (max-width:430px){.cap-admbar i{display:none}.cap-admbar b{font-size:9.5px;letter-spacing:.02em}.cap-admbar [data-ct]{padding:4px 6px;font-size:10px}.cap-admclock{font-size:9px;padding:1px 5px}.cap-admbar{gap:4px}}",
         "@media (prefers-reduced-motion: reduce){.cap-brief,.cap-gate{transition:none}}"
       ].join("");
       var st = document.createElement("style");
@@ -6908,7 +7289,6 @@ function sha256(ascii) {
 
   window.CAPADM = CAPADM;
 
-  /* 로고(#avaHero) 5회 연속 탭 또는 ?adm=1 → 암호 인증 → 🛡️ ADMIN MODE */
   CAPADM.init({
     app: "캡틴 AI",
     key: "captain",
