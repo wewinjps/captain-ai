@@ -87,6 +87,8 @@ boot = (
             # 2026-12-12 — 공모전 맥락일 때만 쓰는 권리 규칙과, 공간별 산출물 형식
             "ipRules": cfg.get("ipRules"),
             "spaces": cfg.get("spaces"),
+            # 2026-12-12 — 국가별 통합 상품 허브(deals.html) 동선·약관 규칙
+            "dealsHub": cfg.get("dealsHub"),
         },
         ensure_ascii=False, separators=(",", ":")) + ";\n"
     "</script>"

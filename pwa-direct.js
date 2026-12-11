@@ -94,6 +94,22 @@
     if(!hit) return "";
     return "[지금 업무 공간 — " + hit.label + "]\n" + (hit.context || "");
   }
+  /* 2026-12-12 — 상품·제휴 문안일 때만 붙는 '통합 허브 동선 + 약관 규칙'.
+     허브(deals.html)는 언어·시간대로 섹션 순서만 바꾸고 자동 리디렉션을 하지 않는다. */
+  function pwaDealsBlock(text){
+    const H = CFG.dealsHub || null;
+    if(!H || !H.url) return "";
+    const t = String(text || "");
+    if(!/쿠팡|파트너스|직구|제휴|아마존|어소시에이트|Jolse|졸스|StyleKorean|YesStyle|K-뷰티|애드센스|AdSense/.test(t)) return "";
+    const lines = ["[상품·제휴 문안 — 이때만 적용]",
+      "- 링크 착지점: " + H.url + (H.littly ? " (국내는 리틀리 " + H.littly + ")" : "")];
+    const d = H.disclosures || {};
+    if(d.ko) lines.push("- 대가성 고지(글자 그대로): " + d.ko);
+    if(d.en) lines.push("- " + d.en);
+    (Array.isArray(H.rules) ? H.rules : []).forEach(r=>lines.push("- " + r));
+    if(Array.isArray(H.channels) && H.channels.length) lines.push("- 추가 매체: " + H.channels.join(" · "));
+    return lines.join("\n");
+  }
 
   /* 시스템 프롬프트 — app.py _build_system() 과 같은 순서·같은 규칙 */
   function pwaBuildSystem(body){
@@ -119,6 +135,8 @@
     const ctx = [pwaLastAsk(body), pwaCleanText(body.space, 120), about, extra].join("\n");
     const space = pwaSpaceBlock(ctx);
     if(space) parts.push(space);
+    const deals = pwaDealsBlock(ctx);
+    if(deals) parts.push(deals);
     parts.push(CFG.agentRules || "");
     parts.push(CFG.toolRules || "");
     parts.push(CFG.creativeRules || "");
