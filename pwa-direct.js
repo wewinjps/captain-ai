@@ -62,6 +62,39 @@
     return typeof v === "string" ? v.trim().slice(0, limit) : "";
   }
 
+  /* 2026-12-12 — 공모전·지원사업 맥락일 때만 붙는 권리 규칙.
+     baseRules 에서 장문을 걷어냈으므로, 일반 대화에는 지재권 문구가 한 줄도 들어가지 않는다. */
+  function pwaLastAsk(body){
+    const msgs = Array.isArray(body && body.messages) ? body.messages : [];
+    for(let i=msgs.length-1; i>=0; i--){
+      const m = msgs[i];
+      if(!m || typeof m !== "object") continue;
+      if(m.role === "model" || m.role === "assistant" || m.role === "ai") continue;
+      const t = pwaCleanText(m.content != null ? m.content : m.text, 2000);
+      if(t) return t;
+    }
+    return "";
+  }
+  function pwaIpBlock(text){
+    const ip = CFG.ipRules || null;
+    if(!ip || !ip.trigger) return "";
+    let re = null;
+    try{ re = new RegExp(ip.trigger); }catch(e){ return ""; }
+    if(!re.test(String(text || ""))) return "";
+    const lines = ["[공모전·지원사업 산출물 — 이때만 적용]"];
+    if(ip.notice) lines.push("- 산출물 끝에 권리 고지를 글자 그대로 넣습니다: \"" + ip.notice + "\"");
+    if(ip.gate) lines.push("- " + ip.gate);
+    return lines.join("\n");
+  }
+  function pwaSpaceBlock(text){
+    const spaces = Array.isArray(CFG.spaces) ? CFG.spaces : [];
+    if(!spaces.length) return "";
+    const t = String(text || "");
+    const hit = spaces.find(sp=>(sp.aliases || []).some(a=>a && t.indexOf(a) >= 0));
+    if(!hit) return "";
+    return "[지금 업무 공간 — " + hit.label + "]\n" + (hit.context || "");
+  }
+
   /* 시스템 프롬프트 — app.py _build_system() 과 같은 순서·같은 규칙 */
   function pwaBuildSystem(body){
     body = body || {};
@@ -82,9 +115,15 @@
     const memos = Array.isArray(body.memos) ? body.memos : [];
     const lines = memos.slice(0,8).map(m=>pwaCleanText(m,200)).filter(Boolean);
     if(lines.length) parts.push("[기억해 둔 사실]\n- " + lines.join("\n- "));
+    // 공간·권리 규칙은 '이번 요청'의 맥락으로만 붙인다(대화 전체에 상시 주입하지 않음).
+    const ctx = [pwaLastAsk(body), pwaCleanText(body.space, 120), about, extra].join("\n");
+    const space = pwaSpaceBlock(ctx);
+    if(space) parts.push(space);
     parts.push(CFG.agentRules || "");
     parts.push(CFG.toolRules || "");
     parts.push(CFG.creativeRules || "");
+    const ip = pwaIpBlock(ctx);
+    if(ip) parts.push(ip);
     return parts.filter(Boolean).join("\n\n").slice(0, PWA_MAX_SYS);
   }
 

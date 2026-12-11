@@ -84,6 +84,9 @@ boot = (
             "tools": cfg["tools"],
             "flash": cfg["flash"],
             "pro": cfg["pro"],
+            # 2026-12-12 — 공모전 맥락일 때만 쓰는 권리 규칙과, 공간별 산출물 형식
+            "ipRules": cfg.get("ipRules"),
+            "spaces": cfg.get("spaces"),
         },
         ensure_ascii=False, separators=(",", ":")) + ";\n"
     "</script>"
@@ -98,7 +101,7 @@ html = once(html, marker, engine.rstrip(), "pwa engine")
 html = once(
     html,
     '<span id="verLine">v5.4.0</span> · 무료 5엔진(제미나이·그록·챗지피티(GitHub)·오픈라우터·무키백업) · 최강 교차검증',
-    '<span id="verLine">v5.4.0</span> · 웹(PWA) · 무료 5엔진 직결(챗지피티·제미나이·그록·오픈라우터·무키백업)',
+    '<span id="verLine">v' + cfg["version"] + '</span> · 웹(PWA) · 무료 5엔진 직결(챗지피티·제미나이·그록·오픈라우터·무키백업)',
     "version line",
 )
 
