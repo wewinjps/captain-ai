@@ -350,7 +350,8 @@
       const text = (c.parts || []).map(p=>p.text || "").filter(Boolean).join("\n").trim();
       if(text) msgs.push({role:role, content:text});
     });
-    const models = [["llama-3.3-70b-versatile","Groq Llama 3.3 70B"], ["llama-3.1-8b-instant","Groq Llama 3.1 8B"]];
+    // 2026-12-12 실측 갱신: Groq 은 이제 gpt-oss 계열만 제공(llama-3.3/3.1 은 폐기·404). 빠른 20B → 강한 120B 순.
+    const models = [["openai/gpt-oss-20b","Groq GPT-OSS 20B (초고속)"], ["openai/gpt-oss-120b","Groq GPT-OSS 120B"]];
     for(let i=0; i<models.length; i++){
       const t0 = Date.now();
       try{
