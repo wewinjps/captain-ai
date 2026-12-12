@@ -1161,9 +1161,20 @@
       if (verify.score !== null && verify.score >= GATE_SCORE) break;
     }
     stageMs.verify = v0;
+    /* 융합 엔진이 모두 한도·오류로 막히면, 가장 긴 초안을 최종안으로 올리고 **독립 검증**은 그대로 한다.
+       (무료 한도 때문에 앙상블 전체를 버리지 않는다 — 검증·보안 게이트는 동일하게 통과해야 한다.) */
+    if (!fusedBy || !fusedText) {
+      var best = drafts.slice().sort(function (a, b) { return String(b.text).length - String(a.text).length; })[0];
+      if (best) {
+        fusedBy = { provider: best.provider, model: best.model, fallback: true };
+        fusedText = String(best.text).trim();
+        console.log("[moa] fusion fallback →", best.provider, best.model);
+      }
+    }
     if (!fusedBy || !fusedText) { console.log("[moa] fused=null", JSON.stringify(tries)); return null; }
     var secFinal = secGate(fusedText, { appManage: ctx && ctx.run && ctx.run.appManage });
-    var passed = secFinal.ok && (!verify || verify.score === null || (verify.score >= GATE_SCORE && verify.security !== "risk"));
+    var passed = secFinal.ok && !(fusedBy && fusedBy.fallback) &&
+      (!verify || verify.score === null || (verify.score >= GATE_SCORE && verify.security !== "risk"));
     return {
       text: fusedText, passed: passed, brainCount: drafts.length, brains: drafts.map(function (d) {
         return { provider: d.provider, model: d.model, ms: d.ms, chars: d.text.length };
@@ -1735,7 +1746,7 @@
         (step.adapter === "ai" ? sc.score >= GATE_SCORE : (res.verified !== false || sc.score >= 60));
       /* ⑤-b 교차검증 — 만든 제공사와 **다른** 제공사가 100점 기준으로 검수한다.
          미달이면 그 지적을 보완 지시로 넘겨 같은 단계를 더 강한 엔진으로 다시 쓴다(자동 보완). */
-      if (passed && step.adapter === "ai" && res.engine && res.engine.provider && res.engine.provider !== "handoff" && !res.moa) {
+      if (passed && step.adapter === "ai" && res.engine && res.engine.provider && res.engine.provider !== "handoff" && (!res.moa || !res.moa.passed)) {
         var cc = null;
         try { cc = await crossCheck(run, step, res.text, res.engine.provider, view); } catch (e) { cc = null; }
         if (cc && (cc.score < GATE_SCORE || cc.security === "risk")) {
