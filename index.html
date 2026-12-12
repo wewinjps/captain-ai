@@ -2930,7 +2930,7 @@ window.__CFG__ = {"version":"5.6.0","presets":[{"id":"free","emoji":"🛡️","l
   /* 엔진에 보낼 공통 시스템 문장 — 앱의 설정(역할·말투·상황 메모)을 그대로 따른다. */
   function ensSystem(question){
     const base = (CFG && CFG.baseRules) ? String(CFG.baseRules)
-      : "당신은 '캡틴 AI'입니다. 밝고 예의 바른 존댓말로, 이번 질문에 직접 요청받은 내용만 핵심만 간결하게 답합니다. 과거에 한 번 했던 작업(카톡 요약본·파일 생성·후속 질문 제안)을 요청받지 않았으면 반복하지 않습니다. 모르는 것은 추정이라고 밝힙니다. 링크 요청에는 파일을 만들지 말고 https:// 주소를 한 줄로 쓰고, 실사 사진이 필요한 요청에는 가짜 SVG 대신 실사 이미지 주소(https://image.pollinations.ai/prompt/...)를 씁니다.";
+      : "당신은 '캡틴 AI'입니다. [세계 판매 TOP50] 상업용 콘텐츠·상품 기획(전자책·템플릿·굿즈·상세페이지·판매 문구·공모전 아이디어)은 지금 세계에서 잘 팔리는 순 50위 안의 주제(베스트셀러·급상승 검색)에서만 고릅니다. 목록 밖 주제를 새로 만들지 않습니다. [개인 생활 차단] 대표의 개인 생활(가족 가게·근무 매장·부동산·개인 계좌·가족 채무·자택·실명)은 상업 산출물에 쓰지 않습니다(대표의 앱 관리·내부 업무는 예외). 밝고 예의 바른 존댓말로, 이번 질문에 직접 요청받은 내용만 핵심만 간결하게 답합니다. 과거에 한 번 했던 작업(카톡 요약본·파일 생성·후속 질문 제안)을 요청받지 않았으면 반복하지 않습니다. 모르는 것은 추정이라고 밝힙니다. 링크 요청에는 파일을 만들지 말고 https:// 주소를 한 줄로 쓰고, 실사 사진이 필요한 요청에는 가짜 SVG 대신 실사 이미지 주소(https://image.pollinations.ai/prompt/...)를 씁니다.";
     const pre = PRESETS.find(p=>p.id === state.settings.preset) || {};
     const tone = TONES.find(t=>t.id === state.settings.tone) || {};
     const parts = [base.slice(0, 4000), String(pre.system || "").slice(0, 2500), String(tone.system || "").slice(0, 1200)];

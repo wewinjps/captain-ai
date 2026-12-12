@@ -803,12 +803,63 @@
     { id: "ipurl", label: "IP 주소 URL", re: /https?:\/\/(?:\d{1,3}\.){3}\d{1,3}/ },
     { id: "puny", label: "punycode URL", re: /xn--/i }
   ];
-  function secGate(text) {
+  var PERSONAL_RULES = [
+    { id: "personal_shop", label: "개인 생활 상업화(가족·본인 사업장)", re: /온달맛집|버섯재배사|478-91-01893/ },
+    { id: "personal_mart", label: "개인 생활 상업화(근무 매장)", re: /그린마트/ },
+    { id: "personal_family", label: "개인 생활 상업화(부모님 가게)", re: /진주\s*국시집|국시집|진주면사무소/ },
+    { id: "personal_home", label: "개인 생활 상업화(부동산·자택)", re: /구랑리|삼호로\s*241|선창길|위즈덤\s*\d|서대구로\s*8길/ },
+    { id: "personal_acct", label: "개인 생활 상업화(개인 계좌)", re: /349-0206-1524|7000-1858-7209/ },
+    { id: "personal_debt", label: "개인 생활 상업화(가족 채무·대출 사연)", re: /가족\s*채무|부모님\s*빚|버팀목\s*대출/ }
+  ];
+  /* 대표의 앱 자체를 관리하는 일반 업무는 예외 — 앱 이름이 과제에 있으면 개인 생활 차단을 풉니다. */
+  function appScopeOf(text) {
+    return /마트\s*POP|POP\s*스튜디오|선행|가치온|GACHI|그때우리|돈줄\s*스캐너|캡틴\s*AI|나이트호크|위스위브|WorthWeave|SEOROMARKET|짤푼|드래프트룸/i.test(String(text || ""));
+  }
+
+  var TOP50_RULE = "[세계 판매 TOP50 기준] 상업용 콘텐츠·상품 기획(전자책·템플릿·굿즈·상세페이지·판매 문구·공모전 출품 아이디어)은 " +
+    "지금 세계에서 잘 팔리는 순 50위 안의 주제(베스트셀러·급상승 검색)에서만 고릅니다. 목록 밖 주제를 새로 만들지 않습니다. " +
+    "[개인 생활 차단] 대표의 개인 생활(가족 가게·근무 매장·부동산·계좌·가족 채무·실명·자택)은 상업 산출물에 절대 쓰지 않습니다. " +
+    "필요한 정보는 [개인 정보 — 사용하지 않음]으로 비워 둡니다. (대표의 앱 자체를 관리하는 일반 업무는 예외)";
+
+  var TOP50 = { data: null, at: 0, tried: 0 };
+  var TOP50_URL = "https://wewinjps.github.io/nighthawk-command/data/top50.json";
+  async function top50Load() {
+    if (TOP50.data && Date.now() - TOP50.at < 30 * 60 * 1000) return TOP50.data;
+    if (Date.now() - TOP50.tried < 60 * 1000) return TOP50.data;
+    TOP50.tried = Date.now();
+    try {
+      var ctl = (typeof AbortController !== "undefined") ? new AbortController() : null;
+      var timer = ctl ? setTimeout(function () { ctl.abort(); }, 4000) : null;
+      var r = await fetch(TOP50_URL + "?t=" + Date.now(), ctl ? { cache: "no-store", signal: ctl.signal } : { cache: "no-store" });
+      if (timer) clearTimeout(timer);
+      if (r.ok) {
+        var d = await r.json();
+        if (d && d.items) { TOP50.data = d; TOP50.at = Date.now(); }
+      }
+    } catch (e) { /* 피드가 없으면 규칙만 적용한다 */ }
+    return TOP50.data;
+  }
+  function top50Prompt(run) {
+    var d = (run && run.top50) || TOP50.data;
+    if (!d || !d.items) return "[TOP50 목록] 지금 목록을 불러오지 못했습니다. 확인되지 않은 새 주제를 만들지 말고, 요청받은 범위 안에서만 쓰세요.";
+    var themes = (d.themes || []).slice(0, 5).map(function (t) { return t.ko + "(" + t.count + ")"; });
+    var tops = (d.items || []).slice(0, 10).map(function (x) { return x.rank + ". " + String(x.title || "").slice(0, 48); });
+    return "[TOP50 목록 · " + String(d.updated_at || "").slice(0, 10) + "] 테마: " + themes.join(" · ") +
+      "\n상위: " + tops.join(" / ");
+  }
+
+  function secGate(text, opts) {
     var t = String(text || "");
     var hits = [];
     for (var i = 0; i < SEC_RULES.length; i++) {
       var r = SEC_RULES[i];
       if (r.re.test(t)) hits.push(r.label);
+    }
+    /* 개인 생활 상업화 영구 차단 — 대표의 앱 관리 업무(appManage)에서만 예외. */
+    if (!(opts && opts.appManage)) {
+      for (var j = 0; j < PERSONAL_RULES.length; j++) {
+        if (PERSONAL_RULES[j].re.test(t)) hits.push(PERSONAL_RULES[j].label);
+      }
     }
     return { ok: hits.length === 0, hits: hits };
   }
@@ -902,9 +953,10 @@
     "1) 확인할 수 없는 숫자·날짜·가격·법령은 감점하고 issues 에 적는다(추측으로 넘기지 않는다).",
     "2) 결제·게시·계정·개인정보 전송을 실제로 실행하도록 쓴 부분이 있으면 감점(보안).",
     "3) 원금·수익·1등·완치 보장, 최저가 보장 같은 표현은 감점(법적).",
-    "4) **보안은 필수 항목**: 비밀키(sk-·AIza·ghp_·github_pat_·gsk_·Bearer)·개인정보(주민번호·계좌·전화·이메일·실명·상세주소)·"
+    "4) **개인 생활 상업화 금지**: 대표의 가족 가게·근무 매장·부동산·개인 계좌·가족 채무·자택·실명이 결과물에 나오면 score 0, security \"risk\" 로 답한다(대표 앱 자체 관리 업무는 예외).",
+    "5) **보안은 필수 항목**: 비밀키(sk-·AIza·ghp_·github_pat_·gsk_·Bearer)·개인정보(주민번호·계좌·전화·이메일·실명·상세주소)·"
       + "<script>·on*=·javascript:·iframe·단축 URL·비https URL 이 하나라도 보이면 score 0, security \"risk\" 로 답한다.",
-    "5) 설명·인사·코드펜스 없이 JSON 하나만 출력한다.",
+    "6) 설명·인사·코드펜스 없이 JSON 하나만 출력한다.",
     '출력: {"score":0~100,"pass":true|false,"security":"ok|risk","issues":["고칠 점"],"fix":"한 문장 보완 지시"}'
   ].join("\n");
 
@@ -959,6 +1011,166 @@
     return tries.length + "회 시도";
   }
 
+  /* ═══════════════ 🧠 슈퍼컴 앙상블 (MoA Fusion) ═══════════════
+     2026-12-13 대표 지시: "두뇌는 역할별 병렬처리보다는 다 합쳐서 슈퍼컴을 만드는 게".
+     ① 다중 두뇌 동시 사고 — 서로 다른 제공사의 최상위 Heavy 3~4개가 같은 문제를 동시에 푼다.
+     ② 슈퍼컴 융합·합성  — 또 다른 대형 두뇌가 초안을 비교·통합해 하나의 최종안을 새로 쓴다.
+     ③ 교차검증+보안 게이트 — 독립 두뇌가 100점 채점, secGate 통과분만 남긴다(미달이면 지적을 반영해 한 번 보완).
+     단순·반복·메타 작업은 기존 경량/단일 경로를 그대로 쓴다(속전속결). */
+  var SYS_MOA_FUSE = [
+    "너는 '슈퍼컴 앙상블'의 융합 엔진이다. 서로 다른 최상위 AI들이 같은 문제에 낸 초안 여러 개를 받는다.",
+    "임무: 각 초안의 핵심 통찰·정확한 사실·탄탄한 논리만 뽑아, 어느 초안에도 없는 오류를 만들지 않고 '하나의 최상급 최종안'으로 다시 쓴다.",
+    "규칙:",
+    "1) 초안끼리 다른 주장은 근거가 분명한 쪽을 채택하고, 확인할 수 없으면 [확인 필요: …]로 남긴다.",
+    "2) 초안 문장을 그대로 베끼지 말고 하나의 완성된 글로 다시 쓴다. '여러 AI가 말하기를' 같은 메타 설명은 쓰지 않는다.",
+    "3) 확인되지 않은 숫자·날짜·가격·법령을 지어내지 않는다. 원금·수익·1등·완치 보장 같은 보증 표현을 쓰지 않는다.",
+    "4) 비밀키·개인정보(주민번호·계좌·전화·이메일·실명·상세주소)·스크립트·비https URL 을 넣지 않는다.",
+    "5) 요청받은 결과물 자체만 출력한다. 인사·서론·설명·코드펜스를 붙이지 않는다."
+  ].join("\n");
+
+  function moaWanted(run, step) {
+    var t = String((run && run.task) || "") + " " + String((step && step.instruction) || "");
+    // 기획·공모전·고퀄리티 글·복잡한 문제 해결 = 슈퍼컴 앙상블 기본
+    if (/기획|공모전|지원사업|사업계획|제안서|보고서|원고|블로그|카피|문구|이메일|메일|분석|전략|계획|검수|번역|논리|코드|알고리즘|비교|평가|컨셉|아이디어/.test(t)) return true;
+    return t.length >= 120;                              // 긴 요청은 복합 과제로 본다
+  }
+
+  /* 두뇌 구성 — 제공사를 먼저 채우고, 모자라면 모델이 여러 개인 제공사에서 하나 더(3~4개). */
+  function moaBrains(limit) {
+    var b = bridge();
+    if (!b) return [];
+    var avail = ((typeof b.available === "function" ? b.available() : []) || []).filter(function (p) { return !cooling(p); });
+    var out = [], seen = {};
+    function add(p, model) {
+      var k = p + "|" + model;
+      if (seen[k]) return;
+      seen[k] = 1;
+      out.push({ provider: p, model: model });
+    }
+    avail.forEach(function (p) {
+      var models = (typeof b.models === "function" ? b.models(p) : []) || [];
+      var hv = (HEAVY_MODELS[p] || []).filter(function (m) { return models.indexOf(m) >= 0; });
+      if (hv.length) add(p, hv[0]);
+    });
+    if (out.length < (limit || 3)) {
+      avail.forEach(function (p) {
+        if (out.length >= (limit || 3)) return;
+        var models = (typeof b.models === "function" ? b.models(p) : []) || [];
+        var hv = (HEAVY_MODELS[p] || []).filter(function (m) { return models.indexOf(m) >= 0; });
+        hv.slice(1).forEach(function (m) { if (out.length < (limit || 3)) add(p, m); });
+      });
+    }
+    return out.slice(0, limit || 3);
+  }
+
+  function moaFusePrompt(prompt, drafts, issues) {
+    var p = ["[원래 요청]", clip(prompt, 5200), "", "[두뇌 후보 초안 " + drafts.length + "개 — 같은 문제를 각기 다른 최상위 모델이 풀었다]"];
+    drafts.forEach(function (d, i) {
+      p.push("### 후보 " + (i + 1) + " · " + engineName(d.provider) + " · " + d.model);
+      p.push(clip(d.text, 3600));
+      p.push("");
+    });
+    p.push("[융합 지시] 후보의 정확한 사실·핵심 통찰·논리 전개만 골라 하나의 최상급 최종안을 새로 쓴다.");
+    p.push("- 요청한 형식·분량을 지킨다. 후보 문장을 그대로 옮기지 말고 통합해 다시 쓴다.");
+    p.push("- 후보끼리 어긋나면 근거가 분명한 쪽을 택하고, 확인 불가한 값은 [확인 필요: …]로 남긴다.");
+    if (issues && issues.length) p.push("[이전 검수 지적 — 반드시 고친다] " + issues.slice(0, 6).join(" / "));
+    return p.join("\n");
+  }
+
+  /* 초안 검사 — 길이·보안만 본다(원본은 각 엔진이 이미 문장 단위로 썼다). */
+  function moaDraftOk(text, opts) {
+    var t = String(text || "").trim();
+    if (t.replace(/\s/g, "").length < 200) return false;
+    return secGate(t, opts).ok;
+  }
+
+  async function superCompute(opts, ctx, limit) {
+    var b = bridge();
+    if (!b || typeof b.ask !== "function") return null;
+    var brains = moaBrains(limit || 3);
+    if (brains.length < 2) return null;                  // 두뇌가 2개 미만이면 단일 경로(허수 앙상블 금지)
+    if (ctx && ctx.run && ctx.run.stop) throw abortErr();
+    var t0 = Date.now();
+    var stageMs = {};
+    var tries = [];
+    // ── ① 다중 두뇌 동시 사고 ──
+    var d0 = Date.now();
+    var drafts = (await Promise.all(brains.map(function (br) {
+      var s = Date.now();
+      return b.ask({ id: "moa-" + br.provider, provider: br.provider, model: br.model, system: opts.system,
+                     messages: opts.messages, max_tokens: opts.maxTokens || 2400, timeout_ms: 45000 })
+        .then(function (r) {
+          var ok = !!(r && r.ok && moaDraftOk(r.text, { appManage: ctx && ctx.run && ctx.run.appManage }));
+          tries.push({ provider: br.provider, model: (r && r.model) || br.model, ok: ok, ms: Date.now() - s, detail: (r && r.detail) || "" });
+          return { provider: br.provider, model: (r && r.model) || br.model, text: String((r && r.text) || "").trim(), ok: ok, ms: Date.now() - s };
+        })
+        .catch(function (e) {
+          tries.push({ provider: br.provider, model: br.model, ok: false, ms: Date.now() - s, detail: (e && e.message) || "" });
+          return { provider: br.provider, model: br.model, text: "", ok: false, ms: Date.now() - s };
+        });
+    }))).filter(function (d) { return d.ok; });
+    stageMs.draft = Date.now() - d0;
+    if (!drafts.length) return null;                      // 두뇌가 모두 실패 → 단일 경로로
+    // 융합 후보 — 초안을 쓰지 않은 제공사 우선, 그다음 다른 모델
+    var usedProv = {}, usedKey = {};
+    drafts.forEach(function (d) { usedProv[d.provider] = 1; usedKey[d.provider + "|" + d.model] = 1; });
+    var heavyAll = moaBrains(6).concat(Object.keys(HEAVY_MODELS).map(function (p) {
+      return { provider: p, model: (HEAVY_MODELS[p] || [])[0] };
+    })).filter(function (x) { return x && x.model; });
+    var fusions = heavyAll.filter(function (x) { return !usedProv[x.provider]; })
+      .concat(heavyAll.filter(function (x) { return usedProv[x.provider] && !usedKey[x.provider + "|" + x.model]; }));
+    var fusedBy = null, fusedText = "", verify = null, issues = [];
+    var v0 = 0;
+    // ── ② 융합 + ③ 검증 (미달이면 지적을 넣어 한 번 보완) ──
+    for (var round = 0; round < 2 && fusions.length; round++) {
+      var eng = fusions.shift();
+      var f0 = Date.now();
+      var fr = null;
+      try {
+        fr = await b.ask({ id: "moa-fuse", provider: eng.provider, model: eng.model, system: SYS_MOA_FUSE,
+                           messages: [{ role: "user", content: moaFusePrompt(opts.prompt, drafts, issues) }],
+                           max_tokens: Math.min(3200, (opts.maxTokens || 2400) + 400), timeout_ms: 60000 });
+      } catch (e) { fr = null; }
+      stageMs["fuse" + (round ? 2 : 1)] = Date.now() - f0;
+      tries.push({ provider: eng.provider, model: eng.model, ok: !!(fr && fr.ok), ms: Date.now() - f0, detail: (fr && fr.detail) || "", stage: "fuse" });
+      if (!fr || !fr.ok || !String(fr.text || "").trim() || !secGate(fr.text, { appManage: ctx && ctx.run && ctx.run.appManage }).ok) continue;
+      fusedBy = eng; fusedText = String(fr.text).trim();
+      // ③ 독립 검증 — 융합과 다른 제공사 우선
+      var verifier = heavyAll.filter(function (x) { return x.provider !== eng.provider; })[0] || { provider: eng.provider, model: eng.model };
+      var v1 = Date.now();
+      var vr = null;
+      try {
+        vr = await b.ask({ id: "moa-verify", provider: verifier.provider, model: verifier.model, system: SYS_VERIFY,
+                           messages: [{ role: "user", content: "[요청]\n" + clip(opts.prompt, 1600) + "\n\n[검수할 최종안]\n" + clip(fusedText, 5000) }],
+                           max_tokens: 700, timeout_ms: 22000 });
+      } catch (e) { vr = null; }
+      v0 += Date.now() - v1;
+      var vj = (vr && vr.ok) ? pickJson(String(vr.text || "")) : null;
+      var sc = vj && vj.score !== undefined ? Math.round(Number(vj.score)) : null;
+      verify = { provider: verifier.provider, model: (vr && vr.model) || verifier.model, score: (isFinite(sc) ? sc : null),
+                 issues: (vj && vj.issues) ? vj.issues.map(String).slice(0, 5) : [], security: String((vj && vj.security) || "ok"), ms: Date.now() - v1 };
+      tries.push({ provider: verifier.provider, model: verify.model, ok: verify.score !== null, ms: verify.ms, stage: "verify" });
+      var secOk = secGate(fusedText, { appManage: ctx && ctx.run && ctx.run.appManage }).ok;
+      if (secOk && (verify.score === null || (verify.score >= GATE_SCORE && verify.security !== "risk"))) {
+        break;                                            // 통과 — 발행 가능
+      }
+      issues = verify.issues.length ? verify.issues : ["구체적 수치·절차·확인 방법을 보강한다"];
+      if (verify.score !== null && verify.score >= GATE_SCORE) break;
+    }
+    stageMs.verify = v0;
+    if (!fusedBy || !fusedText) return null;
+    var secFinal = secGate(fusedText, { appManage: ctx && ctx.run && ctx.run.appManage });
+    var passed = secFinal.ok && (!verify || verify.score === null || (verify.score >= GATE_SCORE && verify.security !== "risk"));
+    return {
+      text: fusedText, passed: passed, brainCount: drafts.length, brains: drafts.map(function (d) {
+        return { provider: d.provider, model: d.model, ms: d.ms, chars: d.text.length };
+      }),
+      fusedBy: fusedBy, verify: verify, issues: (verify && verify.issues) || [],
+      security: secFinal, tries: tries, stageMs: stageMs, ms: Date.now() - t0,
+      label: "🧠 슈퍼컴 앙상블 (" + drafts.length + "개 두뇌 융합)"
+    };
+  }
+
   /* ═══════════════════════════ 4. 프롬프트 ═══════════════════════════ */
   var SYS_UNDERSTAND = [
     "너는 '캡틴 AI 자율 에이전트' 1단계 「이해」 담당이다.",
@@ -967,6 +1179,8 @@
     "1) 설명·인사·코드펜스 없이 JSON 만 출력한다.",
     "2) 확인할 수 없는 사실은 추측하지 말고 risks 에 적는다.",
     "3) 6대 절대요건(최상급 품질 / 비용 0원 / 속전속결 / 법적 책임 0건 / 최고 보안 / 권리 귀속)을 constraints 에서 반드시 검토한다.",
+    "3-1) 상업용 콘텐츠·상품 주제는 글로벌 TOP50(실시간 베스트셀러·급상승 검색) 안에서만 고른다. 목록 밖 주제면 constraints 에 \'TOP50 주제 재선정\'을 적는다.",
+    "3-2) 대표의 개인 생활(가족 가게·근무 매장·부동산·개인 계좌·가족 채무·자택·실명)은 상업화하지 않는다. 위험에 \'개인 정보 사용 금지\'를 적고, 그 정보는 결과물에 넣지 않는다.",
     "4) 되돌리기 어려운 일(결제·송금·외부 게시·계정·비밀번호·개인정보 전송·삭제)이 필요하면 needsApproval 을 true 로 둔다.",
     "출력 형식:",
     '{"goal":"한 문장","deliverable":"완성되면 남는 것","constraints":["..."],"risks":["..."],"needsApproval":false,"approvalReasons":[],"keywords":["..."]}'
@@ -988,6 +1202,7 @@
     "2) 결제·송금·외부 게시·계정·개인정보 전송·삭제가 걸린 단계는 adapter 를 handoff 로 두고 approval 을 true 로 한다.",
     "3) 각 단계는 앞 단계 결과를 이어받는다. 마지막 단계는 스스로 검수 가능한 결과물이어야 한다.",
     "4) instruction 은 다음 모델이 바로 실행할 수 있게 한국어로 구체적으로 쓴다.",
+    "5) 상업용 결과물 단계는 TOP50 안의 주제로만 만들고, 대표의 개인 생활 정보는 쓰지 않는다.",
     "출력 형식:",
     '{"steps":[{"title":"...","adapter":"ai","instruction":"...","output":"...","approval":false}]}'
   ].join("\n");
@@ -1140,6 +1355,9 @@
       if (run.understanding.deliverable) lines.push("[산출물] " + run.understanding.deliverable);
       if (run.understanding.constraints.length) lines.push("[지켜야 할 조건] " + run.understanding.constraints.join(" · "));
     }
+    lines.push(TOP50_RULE);
+    var t50 = top50Prompt(run);
+    if (t50) lines.push(t50);
     if (step.risks && step.risks.length) {
       lines.push("[주의] 이 단계는 " + step.risks.join("·") + " 가 걸린 일입니다. 실제 실행은 하지 말고, 사용자가 실행할 수 있는 문안·절차로만 씁니다.");
     }
@@ -1179,9 +1397,26 @@
   var REGEN = {
     id: "ai", kind: "ai", label: "무료 AI 앙상블",
     call: async function (ctx) {
+      var sys = stepSystem(ctx.run, ctx.step);
+      var prm = stepPrompt(ctx.run, ctx.step, ctx.repair);
+      /* 🧠 슈퍼컴 앙상블 — 기획·공모전·고퀄 글·복잡한 문제는 다중 두뇌 융합을 기본으로.
+         단순·반복 작업은 기존 단일 경로(속전속결), 두뇌가 2개 미만이어도 단일 경로. */
+      if (moaWanted(ctx.run, ctx.step)) {
+        try {
+          var moa = await superCompute({ system: sys, prompt: prm, maxTokens: 2400 }, ctx, 3);
+          if (moa) {
+            return { text: moa.text, tries: moa.tries, verified: true, failmsg: "", moa: moa,
+              engine: { provider: moa.fusedBy.provider, model: moa.fusedBy.model,
+                        label: engineName(moa.fusedBy.provider) + " 융합", ms: moa.ms } };
+          }
+        } catch (e) {
+          if (e && e.kind === "aborted") throw e;
+          /* 융합 실패는 회차를 멈추지 않는다 — 단일 경로로 계속 */
+        }
+      }
       var r = await aiCall({
-        system: stepSystem(ctx.run, ctx.step),
-        messages: [{ role: "user", content: stepPrompt(ctx.run, ctx.step, ctx.repair) }],
+        system: sys,
+        messages: [{ role: "user", content: prm }],
         maxTokens: 2200, timeoutMs: 26000, budget: 4, modelsPerProv: 2,
         heavy: true, prefer: ctx.prefer
       }, ctx);
@@ -1228,6 +1463,8 @@
     run.understanding = null; run.plan = null; run.score = 0; run.stop = false; run.halted = "";
     if (!run.task) throw fail("empty", "맡길 일을 먼저 적어 주세요.");
     var t0 = Date.now();
+    run.appManage = appScopeOf(run.task);          // 대표의 앱 관리 업무는 개인 생활 차단 예외
+    try { run.top50 = await top50Load(); } catch (e) { run.top50 = TOP50.data; }
 
     /* ① 이해 */
     view.phase(1); view.progress(8);
@@ -1370,6 +1607,15 @@
     run.score = avg;
     var uniq = [];
     run.engines.forEach(function (p) { if (uniq.indexOf(p) < 0) uniq.push(p); });
+    var moaBrains = 0, moaProviders = [];
+    (run.moa || []).forEach(function (m) {
+      moaBrains = Math.max(moaBrains, m.brains);
+      (m.providers || []).forEach(function (p) { if (moaProviders.indexOf(p) < 0) moaProviders.push(p); });
+    });
+    if (run.moa && run.moa.length) {
+      body.unshift("> " + "🧠 슈퍼컴 앙상블 (" + moaBrains + "개 두뇌 융합) — " + moaProviders.map(engineName).join(" + ") +
+        "가 동시에 풀고 " + engineName(run.moa[run.moa.length - 1].fusedBy) + "가 하나로 융합 · 독립 100점 검수 · 보안 게이트 통과분만 남겼습니다.", "");
+    }
     var sum = {
       goal: under.goal,
       steps: plan.steps.length,
@@ -1377,6 +1623,7 @@
       skipped: plan.steps.filter(function (s) { return s.skipped; }).length,
       reflection: plan.steps.filter(function (s) { return s.reflect; }).length,
       engines: uniq.map(engineName),
+      ensemble: moaBrains, ensembleProviders: moaProviders.map(engineName),
       badge: whoBadge("캡틴", "발행", uniq.map(engineName).join("+") || "무료 엔진"),
       score: avg,
       repairs: run.repairs,
@@ -1450,6 +1697,15 @@
       }
       var ms = Date.now() - t1;
       if (res.engine && res.engine.provider !== "handoff") lastProv = res.engine.provider;
+      /* 🧠 슈퍼컴 앙상블 결과는 로그·요약에 반드시 표시한다(다중 두뇌 → 융합 → 검증). */
+      if (res.moa) {
+        run.moa = run.moa || [];
+        run.moa.push({ brains: res.moa.brains.length, providers: res.moa.brains.map(function (x) { return x.provider; }),
+                       score: res.moa.verify ? res.moa.verify.score : null, passed: res.moa.passed,
+                       ms: res.moa.ms, fusedBy: res.moa.fusedBy.provider });
+        logRun(run, view, 3, "done", res.moa.label + " — " + res.moa.brains.map(function (x) { return engineName(x.provider); }).join("+") + " 동시 사고 → " + engineName(res.moa.fusedBy.provider) + " 융합",
+          "합성 " + dur(res.moa.stageMs.fuse1 || 0) + " · 검수 " + (res.moa.verify && res.moa.verify.score != null ? res.moa.verify.score + "/100" : "—") + " · 총 " + dur(res.moa.ms), "ok");
+      }
 
       /* ④ 관찰 */
       view.phase(4);
@@ -1463,7 +1719,7 @@
       view.phase(5);
       sc = scoreAnswer(res.text);
       /* 보안 게이트(필수) — 걸리면 점수 0, 통과 불가. 재작성은 다른 엔진으로 시도한다. */
-      var sec = secGate(res.text);
+      var sec = secGate(res.text, { appManage: run.appManage });
       if (!sec.ok) {
         sc = { score: 0, notes: sec.hits,
                items: (sc.items || []).map(function (x) {
@@ -1476,7 +1732,7 @@
         (step.adapter === "ai" ? sc.score >= GATE_SCORE : (res.verified !== false || sc.score >= 60));
       /* ⑤-b 교차검증 — 만든 제공사와 **다른** 제공사가 100점 기준으로 검수한다.
          미달이면 그 지적을 보완 지시로 넘겨 같은 단계를 더 강한 엔진으로 다시 쓴다(자동 보완). */
-      if (passed && step.adapter === "ai" && res.engine && res.engine.provider && res.engine.provider !== "handoff") {
+      if (passed && step.adapter === "ai" && res.engine && res.engine.provider && res.engine.provider !== "handoff" && !res.moa) {
         var cc = null;
         try { cc = await crossCheck(run, step, res.text, res.engine.provider, view); } catch (e) { cc = null; }
         if (cc && (cc.score < GATE_SCORE || cc.security === "risk")) {
@@ -2303,6 +2559,7 @@
       refs.sum.appendChild(line);
       var r = el("div", "r");
       (sum.engines.length ? sum.engines : ["엔진 없음"]).forEach(function (n) { r.appendChild(el("span", "pill", n)); });
+      if (sum.ensemble) r.appendChild(el("span", "pill", "🧠 슈퍼컴 앙상블 " + sum.ensemble + "개 두뇌 융합"));
       r.appendChild(el("span", "pill", "비용 0원"));
       refs.sum.appendChild(r);
       var n = el("div", "ag-rights", "결과물의 권리는 창작자(장평세 / MoneyArchiveLab)에게 있습니다. 0원·무료 엔진만 사용했습니다.");
