@@ -177,6 +177,32 @@
   })();
   window.CaptainAdapters = Adapters;
 
+  /* ── 실시간 라이브 — 4종 상태 파일을 20초마다 다시 읽어 화면·에이전트에 바로 반영 ──
+     사용: CaptainLive.start(function (d) { ... }) · CaptainLive.stop() · CaptainLive.once() */
+  var CaptainLive = (function () {
+    var timer = null, subs = [], last = null, busy = false;
+    function fire(d) {
+      last = d;
+      subs.forEach(function (f) { try { f(d); } catch (e) {} });
+    }
+    function tick() {
+      if (busy || document.hidden) return;
+      busy = true;
+      nhCollect().then(function (d) { fire(d); }).catch(function () {}).then(function () { busy = false; });
+    }
+    function start(fn, ms) {
+      if (typeof fn === "function" && subs.indexOf(fn) < 0) subs.push(fn);
+      if (last) { try { fn(last); } catch (e) {} }
+      if (!timer) timer = setInterval(tick, Math.max(10000, ms || 20000));
+      tick();
+      return CaptainLive;
+    }
+    function stop() { if (timer) { clearInterval(timer); timer = null; } return CaptainLive; }
+    document.addEventListener("visibilitychange", function () { if (!document.hidden) tick(); });
+    return { start: start, stop: stop, once: function () { return nhCollect(); }, last: function () { return last; }, files: ["runs-status.json", "engines-status.json", "blocked-for-pickle.json", "pending-publish.json"] };
+  })();
+  window.CaptainLive = CaptainLive;
+
   /* ── ② 나이트호크 어댑터 — 4종 상태를 읽어 8트랙·엔진·막힌 건·대기열을 진단한다(읽기 전용) ── */
   var NH_BASE = "https://wewinjps.github.io/nighthawk-command/data/";
   var NH_REPO = "wewinjps/nighthawk-command";
@@ -201,6 +227,41 @@
     });
     return out;
   }
+  /* 원인 분류 — 실패 문구를 사람이 바로 고칠 수 있는 '원인 + 복구 명령'으로 바꾼다. */
+  function nhClassify(msg) {
+    var m = String(msg || "").toLowerCase();
+    if (/429|rate.?limit|한도|quota|exceeded/.test(m)) return { cause: "한도(429)", fix: "다른 무료 엔진으로 자동 전환됩니다. 5분 뒤 쿨다운이 풀리면 다시 1순위로 복귀 — 별도 조치 없음", auto: true };
+    if (/401|403|unauthor|invalid.?api.?key|no.?key|키 없음/.test(m)) return { cause: "키·권한", fix: "GitHub Secrets(vault)에서 해당 키 확인 → scripts/set_secret.py <이름> 로 다시 넣기", auto: false };
+    if (/404|no longer available|not found|decommission/.test(m)) return { cause: "모델 소멸", fix: "factory_engines.py 의 AI_ENGINES 에서 그 모델 줄을 빼고 실측( --probe )으로 대체 모델 등록", auto: false };
+    if (/timeout|timed out|timeouterror|econn|network|dns|urlopen/.test(m)) return { cause: "네트워크·지연", fix: "해당 엔진을 tier 3 으로 내리고, 동적 라우팅이 빠른 엔진을 먼저 쓰게 둔다(자동)", auto: true };
+    if (/빈 응답|reasoning|quality|품질|짧음|반복/.test(m)) return { cause: "출력 품질", fix: "quality_check 기준 미달 — 그 결과는 버려지고 다음 엔진이 씁니다(허접 결과물 0건). 반복되면 tier 를 내립니다", auto: true };
+    if (/conflict|non-fast-forward|push|rebase/.test(m)) return { cause: "깃 충돌", fix: "finalize 가 git pull --rebase 로 최대 5회 재시도합니다. 계속되면 워크플로 재실행(workflow_dispatch)", auto: true };
+    return { cause: "기타", fix: "워크플로 로그 확인: gh run view --log-failed -R " + NH_REPO, auto: false };
+  }
+
+  function nhDiagnose(d, badTracks) {
+    var out = [];
+    (badTracks || []).slice(0, 4).forEach(function (t) {
+      var c = nhClassify(t.error || t.state);
+      out.push({ why: "트랙 " + (t.idx || "") + " " + (t.name || "") + " — " + c.cause +
+        (t.error ? " (" + clip(String(t.error), 70) + ")" : ""), fix: c.fix });
+    });
+    var ai = (d.engines && d.engines.ai) || {};
+    var list = Array.isArray(ai.engines) ? ai.engines : [];
+    list.filter(function (e) { return nhNum(e.fail) > 0 || (e.last_error && String(e.last_error).trim()); })
+      .slice(0, 3).forEach(function (e) {
+        var c = nhClassify(e.last_error);
+        out.push({ why: "엔진 " + (e.label || e.key) + " — " + c.cause + " (" + clip(String(e.last_error || ""), 60) + ")",
+                   fix: c.fix });
+      });
+    var rt = ai.routing || {};
+    if (rt.cooling && rt.cooling.length) out.push({ why: "쿨다운 " + rt.cooling.length + "개(" + rt.cooling.slice(0, 3).join(", ") + ")", fix: "자동 복구 중 — 5분 뒤 순위 재계산으로 복귀" });
+    if ((d.errors || []).length) out.push({ why: "상태 파일 " + d.errors.length + "개 읽기 실패", fix: "Pages 배포 지연 가능 — 1분 뒤 다시 실행하면 대부분 해소" });
+    var pN = d.pending ? (d.pending.items || []).filter(function (x) { return x.status !== "완료"; }).length : 0;
+    if (pN > 20) out.push({ why: "대기열 " + pN + "건 적체", fix: "자동 발행 가능분은 회차에서 직행(배포 완료)으로 전환됨 — 남은 건은 로그인 필요분만 blocked-for-pickle 에서 처리" });
+    return out;
+  }
+
   function nhReport(d) {
     var L = [];
     var when = new Date(d.at);
@@ -273,10 +334,20 @@
       L.push("");
     }
 
+    /* ── 실시간 관제 지능 — 실패/지연의 '원인'을 분류하고 바로 쓸 복구 명령을 붙인다 ── */
+    var diag = nhDiagnose(d, badTracks);
+    if (diag.length) {
+      L.push("**🧠 원인 분류 · 복구안**");
+      diag.slice(0, 6).forEach(function (x) { L.push("- " + x.why + " → " + x.fix); });
+      L.push("");
+    }
+
     if (d.errors.length) {
       L.push("**읽지 못한 파일**");
       d.errors.forEach(function (e) { L.push("- " + e); });
     }
+    L.push("");
+    L.push("_실시간: 이 진단은 20초마다 자동 갱신되는 상태 파일을 읽습니다._");
     return L.join("\n");
   }
 
@@ -771,6 +842,66 @@
     }
     throw fail("no_answer", "무료 엔진이 응답하지 않았어요." + (lastDetail ? " (" + lastDetail + ")" : ""), { tries: tries });
   }
+  /* ═══════════════ 교차검증 — '다른 제공사'가 100점 기준으로 검수 ═══════════════
+     같은 모델이 자기 답을 칭찬하면 의미가 없다. 그래서 만든 엔진과 **다른 제공사**의 모델에게
+     정확성·사실성·법적/보안 위험·실행가능성을 100점으로 채점하게 하고, 미달이면 그 지적을
+     그대로 '보완 지시'로 넘겨 다시 쓰게 한다(자동 보완 루프). 0원·무료 엔진만 쓴다. */
+  var SYS_VERIFY = [
+    "너는 '캡틴 AI' 교차검증 심사자다. 다른 AI가 만든 결과물을 아래 100점 기준으로 냉정하게 채점한다.",
+    "배점: 사실·근거 정확성 25 / 요구 충족·완성도 25 / 실행가능성(그대로 쓸 수 있는가) 20 / 분량·구조 10 / 법적·보안 위험 없음 10 / 한국어 문장 품질 10.",
+    "규칙:",
+    "1) 확인할 수 없는 숫자·날짜·가격·법령은 감점하고 issues 에 적는다(추측으로 넘기지 않는다).",
+    "2) 결제·게시·계정·개인정보 전송을 실제로 실행하도록 쓴 부분이 있으면 감점(보안).",
+    "3) 원금·수익·1등·완치 보장, 최저가 보장 같은 표현은 감점(법적).",
+    "4) 설명·인사·코드펜스 없이 JSON 하나만 출력한다.",
+    '출력: {"score":0~100,"pass":true|false,"issues":["고칠 점"],"fix":"한 문장 보완 지시"}'
+  ].join("\n");
+
+  function verifyProvider(primary) {
+    var b = bridge();
+    var avail = ((b && typeof b.available === "function" ? b.available() : []) || []).filter(function (p) {
+      return p !== primary && !cooling(p);
+    });
+    return avail[0] || "";
+  }
+
+  async function crossCheck(run, step, text, primaryProvider, view) {
+    if (!text || String(text).replace(/\s/g, "").length < 200) return null;
+    var p = verifyProvider(primaryProvider);
+    if (!p) return null;                                  // 다른 제공사가 없으면 혼자 검수하지 않는다
+    var b = bridge();
+    var models = (b && typeof b.models === "function" ? b.models(p) : []) || [];
+    var model = models[0];
+    if (!model) return null;
+    var t0 = Date.now(), r = null;
+    try {
+      r = await b.ask({
+        id: "verify-" + (step.idx || 0), provider: p, model: model,
+        system: SYS_VERIFY,
+        messages: [{ role: "user", content: "[요청]\n" + clip(run.task, 1200) +
+          "\n\n[단계]\n" + clip(step.title + " — " + step.instruction, 900) +
+          "\n\n[검수할 결과물]\n" + clip(text, 5000) }],
+        max_tokens: 700, timeout_ms: 20000
+      });
+    } catch (e) { r = null; }
+    var ms = Date.now() - t0;
+    if (!r || !r.ok || !String(r.text || "").trim()) {
+      logRun(run, view, 5, "obs", "교차검증 건너뜀 — 다른 제공사 응답 없음(" + engineName(p) + ")", "HTTP " + ((r && r.status) || "?"), "warn");
+      return null;
+    }
+    var j = pickJson(String(r.text));
+    var score = j && (j.score !== undefined) ? Math.round(Number(j.score)) : null;
+    if (score === null || !isFinite(score)) return null;
+    var issues = (j.issues || []).map(String).slice(0, 5);
+    var out = { provider: p, model: (r.model || model), score: score, issues: issues,
+                fix: j.fix ? String(j.fix).slice(0, 300) : "", ms: ms };
+    run.cross.push({ step: step.title, provider: p, score: score, issues: issues });
+    logRun(run, view, 5, score >= GATE_SCORE ? "ok" : "bad",
+      "교차검증 — " + engineName(p) + " " + score + "/100 " + (score >= GATE_SCORE ? "통과" : "미달"),
+      issues.length ? issues.slice(0, 2).join(" · ") : "지적 없음", score >= GATE_SCORE ? "ok" : "bad");
+    return out;
+  }
+
   function triesNote(tries) {
     if (!tries || tries.length < 2) return "";
     return tries.length + "회 시도";
@@ -1025,7 +1156,7 @@
     var run = ctl || {};
     run.task = String(task || "").trim();
     run.started = Date.now();
-    run.log = []; run.results = []; run.repairs = 0; run.engines = [];
+    run.log = []; run.results = []; run.repairs = 0; run.engines = []; run.cross = [];
     run.understanding = null; run.plan = null; run.score = 0; run.stop = false; run.halted = "";
     if (!run.task) throw fail("empty", "맡길 일을 먼저 적어 주세요.");
     var t0 = Date.now();
@@ -1259,6 +1390,20 @@
       view.phase(5);
       sc = scoreAnswer(res.text);
       var passed = !!res.text && (step.adapter === "ai" ? sc.score >= GATE_SCORE : (res.verified !== false || sc.score >= 60));
+      /* ⑤-b 교차검증 — 만든 제공사와 **다른** 제공사가 100점 기준으로 검수한다.
+         미달이면 그 지적을 보완 지시로 넘겨 같은 단계를 더 강한 엔진으로 다시 쓴다(자동 보완). */
+      if (passed && step.adapter === "ai" && res.engine && res.engine.provider && res.engine.provider !== "handoff") {
+        var cc = null;
+        try { cc = await crossCheck(run, step, res.text, res.engine.provider, view); } catch (e) { cc = null; }
+        if (cc && cc.score < GATE_SCORE) {
+          passed = false;
+          lastHint = "교차검증(" + engineName(cc.provider) + " " + cc.score + "점) 지적: " +
+            (cc.issues.length ? cc.issues.join(" · ") : "완성도 부족") + (cc.fix ? " → " + cc.fix : "");
+          run.repairs++;
+        } else if (cc) {
+          run.verified_by = cc.provider;
+        }
+      }
       logRun(run, view, 5, passed ? "ok" : "bad",
         "검증 — " + sc.score + "/100 " + (passed ? "통과" : "미달"),
         lostPoints(sc).length ? "감점: " + lostPoints(sc).slice(0, 3).join(" · ") : "감점 없음",

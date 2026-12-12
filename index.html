@@ -2755,17 +2755,24 @@ window.__CFG__ = {"version":"5.6.0","presets":[{"id":"free","emoji":"🛡️","l
     models:{
       /* 2026-12-11 실측: 3.1-flash-lite 0.39초(가장 빠름) → 3.5-flash 3.1초 → 3.5-flash-lite 7.6초.
          3.8-flash·flash-lite-latest·flash-latest는 지금 20초 넘게 응답이 없어 뒤로 뺐다. */
-      gemini:["gemini-3.1-flash-lite","gemini-3.5-flash-lite","gemini-3.5-flash","gemini-3.6-flash"],
-      groq:["openai/gpt-oss-120b","openai/gpt-oss-20b"],
+      /* 2026-12-13 실측 200 OK 갱신 — flash-lite 계열 0.6~0.9초가 가장 빠르다(초고속 우선).
+         3.8·3.7-flash 는 7~22초로 느려 백업, gemma 경유는 8~34초라 맨 뒤. */
+      gemini:["gemini-3.5-flash-lite","gemini-3.1-flash-lite","gemini-flash-lite-latest",
+              "gemini-3.6-flash","gemini-flash-latest","gemini-3.8-flash","gemini-3.7-flash"],
+      groq:["openai/gpt-oss-20b","openai/gpt-oss-safeguard-20b","openai/gpt-oss-120b","allam-2-7b"],
       /* 2026-12-11 실측: nemotron-3-nano 1.6초(정상 문장) → nemotron-3.5-lightning 1.7~4.4초
          → gemma-4-26b는 업스트림 공유 풀 429 → lfm-3·muse-ember는 짧은 답에서 본문이 비어(finish=length) 뒤로.
          무료 모델은 한도가 자주 차므로 1순위가 429면 다음 모델로 넘어간다. */
+      /* 2026-12-13 실측: lfm3 1.7~2.0초 · nemotron-3.5-super-vl 2.2초 · muse-ember 2.4초 ·
+         auto-free 3.0초 · nemotron-3-ultra 3.6초(품질 최상) · flint 19초(맨 뒤). gemma 2종은 상류 429 → 뺐다. */
       openrouter:[
-        "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free",
-        "nvidia/nemotron-3.5-lightning:free",
-        "google/gemma-4-26b-a4b-it:free",
         "liquid/lfm-3-1.7b:free",
-        "nvidia/nemotron-3-ultra-550b-a55b:free"
+        "nvidia/nemotron-3.5-super-vl:free",
+        "meta/muse-ember-1.1:free",
+        "openrouter/free",
+        "nvidia/nemotron-3-ultra-550b-a55b:free",
+        "nvidia/nemotron-3.5-lightning:free",
+        "recursive/flint-v1.1:free"
       ],
       github:["openai/gpt-4o","openai/gpt-4.1","openai/gpt-4o-mini","openai/gpt-4.1-mini"],
       pollinations:["openai"]
@@ -2833,12 +2840,13 @@ window.__CFG__ = {"version":"5.6.0","presets":[{"id":"free","emoji":"🛡️","l
     if(!list.length) return "";
     const pref = {
       openrouter:{
-        code:["nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free","google/gemma-4-26b-a4b-it:free"],
-        doc:["nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free","google/gemma-4-26b-a4b-it:free"],
-        quick:["google/gemma-4-26b-a4b-it:free","liquid/lfm-3-1.7b:free"],
-        general:["google/gemma-4-26b-a4b-it:free","nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free"]
+        code:["nvidia/nemotron-3-ultra-550b-a55b:free","liquid/lfm-3-1.7b:free"],
+        doc:["nvidia/nemotron-3-ultra-550b-a55b:free","meta/muse-ember-1.1:free"],
+        quick:["liquid/lfm-3-1.7b:free","nvidia/nemotron-3.5-super-vl:free"],
+        general:["meta/muse-ember-1.1:free","nvidia/nemotron-3.5-super-vl:free"]
       },
-      groq:{ quick:["openai/gpt-oss-20b","openai/gpt-oss-120b"], general:["openai/gpt-oss-120b"], code:["openai/gpt-oss-120b"], doc:["openai/gpt-oss-120b"] },
+      groq:{ quick:["openai/gpt-oss-20b","openai/gpt-oss-safeguard-20b"], general:["openai/gpt-oss-120b","openai/gpt-oss-20b"], code:["openai/gpt-oss-120b"], doc:["openai/gpt-oss-120b"] },
+      gemini:{ quick:["gemini-3.5-flash-lite","gemini-3.1-flash-lite"], general:["gemini-3.6-flash","gemini-3.5-flash-lite"], code:["gemini-3.6-flash","gemini-3.5-flash-lite"], doc:["gemini-3.6-flash","gemini-3.5-flash-lite"] },
       github:{
         code:["openai/gpt-4.1","openai/gpt-4o"],
         doc:["openai/gpt-4o","openai/gpt-4.1"],
@@ -2889,7 +2897,7 @@ window.__CFG__ = {"version":"5.6.0","presets":[{"id":"free","emoji":"🛡️","l
     const secondary = pref.find(p=>rest.indexOf(p) >= 0) || rest[0];
     const backups = rest.filter(p=>p !== secondary);
     // 통합은 문장력·추론이 가장 좋은 엔진이 맡는다(있으면 Gemini → OpenRouter → Groq).
-    let synth = {provider:"gemini", model: ensModels("gemini")[0] || "gemini-3.1-flash-lite"};
+    let synth = {provider:"gemini", model: ensModels("gemini")[0] || "gemini-3.5-flash-lite"};
     if(avail.indexOf("gemini") < 0){
       const sp = ["github","openrouter","groq","pollinations"].find(p=>avail.indexOf(p) >= 0) || primary;
       synth = {provider:sp, model: ensModelFor(sp, kind)};
@@ -3183,6 +3191,23 @@ window.__CFG__ = {"version":"5.6.0","presets":[{"id":"free","emoji":"🛡️","l
       }
       const okN = rows.filter(r=>r.ok).length;
       if(badge){ badge.className = "badge" + (okN ? " ok" : ""); badge.textContent = okN + "/" + rows.length + " 정상"; }
+      /* ── 2026-12-13 실시간 연동 — 나이트호크가 매 회차 갱신하는 engines-status.json 을 함께 보여 준다 ──
+         (같은 무료 엔진 풀을 쓰므로, 여기 숫자가 곧 이 앱의 상위 엔진 상태다) */
+      try{
+        const r = await fetch("https://wewinjps.github.io/nighthawk-command/data/engines-status.json?t=" + Date.now(), {cache:"no-store"});
+        if(r.ok){
+          const d = await r.json();
+          const ai = d.ai || {}, rt = ai.routing || {};
+          const fast = rt.fastest ? rt.fastest.key + " " + rt.fastest.ms + "ms" : "—";
+          const node = document.createElement("div");
+          node.style.marginTop = "6px";
+          node.innerHTML = "🛰️ <b>나이트호크 공용 엔진</b> " + (ai.ready || 0) + "/" + (ai.count || 0) + " 연결" +
+            " · 건강 " + (rt.healthy || 0) + " · 평균 성공률 " + Math.round((rt.avg_success_rate || 0) * 100) + "%" +
+            " · 가장 빠름 " + esc(fast) +
+            " <small style=\"color:var(--ink-3)\">(" + esc((d.updated_at || "").replace("T", " ").slice(5, 16)) + " 갱신)</small>";
+          list.appendChild(node);
+        }
+      }catch(e){ /* 상태 파일은 없어도 점검 결과는 그대로 보여 준다 */ }
     }catch(e){
       list.innerHTML = '<span style="color:#B4232A">점검을 마치지 못했어요 · ' + esc((e && e.message) || "연결 실패") + "</span>";
       if(badge){ badge.className = "badge"; badge.textContent = "실패"; }
@@ -7420,7 +7445,7 @@ function sha256(ascii) {
   });
 </script>
 <script src="icon-install.js?v=20261212c" defer></script>
-<script src="agent.js?v=20261212v3" defer></script>
+<script src="agent.js?v=20261213v1" defer></script>
 <script>
 /* 2026-12-12 — 나이트호크 공장 엔진 상태를 읽어 캡틴 AI가 같은 무료 엔진 순서로 돌게 한다.
    키는 이 파일에 없다(0건). 연결 상태만 읽고, 실패하면 조용히 기본 체인으로 돈다. */
