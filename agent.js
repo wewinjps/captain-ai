@@ -9,9 +9,9 @@
 (function () {
   "use strict";
   if (window.__CAPTAIN_AGENT__) return;
-  window.__CAPTAIN_AGENT__ = "1.0.0";
+  window.__CAPTAIN_AGENT__ = "2.0.0";
 
-  var VERSION = "1.0";
+  var VERSION = "2.0";
   var NS = "mas.agent.";
   var K = { prefs: NS + "prefs", last: NS + "last", hooks: NS + "hooks", hist: NS + "hist" };
   var GATE_SCORE = 78;          // 품질 게이트 통과 기준(100점)
@@ -341,6 +341,313 @@
     }
   });
 
+  /* ═══════════════════════════ 2-V2. 내보내기(PDF·PNG)·GitHub 쓰기 어댑터 ═══════════════════════════
+     · pdf·image: 이미 나온 결과를 조판만 한다 — 엔진 호출 0회, 비용 0원, 0.1초.
+     · github.write: 관리자 모드 + 이 탭의 PAT 가 둘 다일 때만 살아나고, 실행은 매번 승인 게이트 뒤에서만 한다. */
+  var FONT_KR = "'Pretendard','Apple SD Gothic Neo','Malgun Gothic','Noto Sans KR',system-ui,sans-serif";
+  var GOLD = "#C9A227", NAVY = "#0B1B33";
+  var RIGHTS = "ⓒ 2026 MoneyArchiveLab · 저작권·재산권 100% 장평세 귀속";
+
+  function ymd(d) { return d.getFullYear() + "-" + pad2(d.getMonth() + 1) + "-" + pad2(d.getDate()); }
+  function hhmm(d) { return pad2(d.getHours()) + ":" + pad2(d.getMinutes()); }
+
+  /* 마크다운 기호를 걷어낸 '읽는 글' — 보고서·카드 조판용. */
+  function plain(s) {
+    return String(s == null ? "" : s)
+      .replace(/```[\s\S]*?```/g, " ")
+      .replace(/^\s{0,3}#{1,6}\s*/gm, "")
+      .replace(/\*\*([^*]+)\*\*/g, "$1")
+      .replace(/[*_`]/g, "")
+      .replace(/^\s*[-–—•]\s+/gm, "")
+      .replace(/^\s*\d+[.)]\s+/gm, "")
+      .replace(/\|/g, " ")
+      .replace(/[ \t]{2,}/g, " ")
+      .replace(/^\s*&gt;\s?/gm, "")
+      .trim();
+  }
+  function splitRow(line) {
+    return String(line).trim().replace(/^\|/, "").replace(/\|$/, "")
+      .split("|").map(function (c) { return clip(plain(c), 40); });
+  }
+
+  /* 카드에 넣을 핵심 3~5줄 — 결과의 목록·문장에서 뽑는다(지어내지 않는다). */
+  function keyLines(sections, max) {
+    var out = [];
+    (sections || []).forEach(function (sec) {
+      String((sec && sec.text) || "").split(/\n/).forEach(function (ln) {
+        if (out.length >= (max || 5)) return;
+        var t = String(ln).trim();
+        if (!t || t.indexOf("|") >= 0 || /^#{1,6}\s/.test(t) || /^>/.test(t)) return;
+        var m = t.match(/^(?:[-*•]|\d+[.)])\s+(.*)$/);
+        var body = m ? m[1] : (/^[^:\s][^:]{7,89}$/.test(t) ? t : "");
+        body = clip(plain(body).replace(/\s+/g, " "), 62);
+        if (!body || body.length < 8) return;
+        if (/^\[확인\s*필요/.test(body)) return;
+        if (out.some(function (x) { return x === body || x.indexOf(body.slice(0, 14)) === 0; })) return;
+        out.push(body);
+      });
+    });
+    return out.slice(0, max || 5);
+  }
+
+  /* A4 보고서 모델 — 제목·메타·섹션·표·푸터. 실행 결과(run)가 없으면 저장된 긴 글을 ## 로 나눈다. */
+  function reportModel(run, fallbackText) {
+    run = run || {};
+    var u = run.understanding || {};
+    var now = new Date();
+    var results = (run.results || []).map(function (r) {
+      return { title: plain(r.title) || "결과", text: maskText(r.text).text, score: r.score };
+    });
+    if (!results.length && fallbackText) {
+      String(fallbackText).split(/\n(?=##\s)/).forEach(function (p) {
+        var m = p.match(/^##\s+([^\n]+)\n?([\s\S]*)$/);
+        if (m) results.push({ title: plain(m[1]), text: m[2].trim() });
+        else if (p.trim()) results.push({ title: "결과", text: p.trim() });
+      });
+    }
+    var sum = run.summary || null;
+    var scored = results.filter(function (r) { return typeof r.score === "number" && r.score > 0; });
+    var avg = sum && sum.score != null ? sum.score
+      : (scored.length ? Math.round(scored.reduce(function (n, r) { return n + r.score; }, 0) / scored.length) : (run.score || 0));
+    var engines = (sum && sum.engines && sum.engines.length) ? sum.engines.join(" · ") : "무료 엔진";
+    var meta = [
+      { k: "작성일", v: ymd(now) + " " + hhmm(now) },
+      { k: "산출물", v: clip(plain(u.deliverable || "보고서"), 58) },
+      { k: "진행", v: sum ? (sum.done + "/" + sum.steps + "단계" + (sum.skipped ? " · 건너뜀 " + sum.skipped : "")) : results.length + "개 섹션" },
+      { k: "품질", v: avg + "/100 (게이트 " + GATE_SCORE + "점)" },
+      { k: "엔진", v: clip(engines, 34) },
+      { k: "비용", v: "0원 · 광고·구독 없음" }
+    ];
+
+    var table = null, tblFrom = "";
+    for (var i = 0; i < results.length && !table; i++) {
+      var L = String(results[i].text).split(/\n/);
+      for (var j = 0; j < L.length - 1; j++) {
+        if (L[j].indexOf("|") >= 0 && /^\s*\|?[\s:|-]+\|[\s:|-]*$/.test(L[j + 1])) {
+          var head = splitRow(L[j]), rows = [], k = j + 2;
+          while (k < L.length && L[k].trim().indexOf("|") >= 0) { rows.push(splitRow(L[k])); k++; }
+          if (head.length >= 2) { table = { head: head, rows: rows.slice(0, 40) }; tblFrom = results[i].title; }
+          break;
+        }
+      }
+    }
+    return {
+      title: clip(plain(u.goal || run.task || "캡틴 AI 보고서"), 90),
+      task: clip(plain(run.task || ""), 130),
+      meta: meta, sections: results, table: table, tableFrom: tblFrom,
+      at: now, rights: RIGHTS, ver: "v" + VERSION, score: avg
+    };
+  }
+
+  /* 1080×1350 카드 모델 — 제목·부제·핵심 3~5줄·브랜드 푸터. */
+  function cardModel(run, fallbackText) {
+    var rep = reportModel(run, fallbackText);
+    var lines = keyLines(rep.sections, 5);
+    if (lines.length < 3) {
+      rep.sections.forEach(function (s) {
+        var t = clip(s.title, 46);
+        if (t && lines.length < 3 && lines.indexOf(t) < 0) lines.push(t);
+      });
+    }
+    if (lines.length < 3) {
+      var all = rep.sections.map(function (s) { return String(s.text).replace(/\n/g, " "); }).join(" ");
+      all.split(/[.!?。]\s*/).forEach(function (sv) {
+        var t = clip(plain(sv), 64);
+        if (t.length > 14 && lines.length < 3 && lines.indexOf(t) < 0) lines.push(t);
+      });
+    }
+    while (lines.length < 3) lines.push("캡틴 AI가 단계별로 검증해 정리한 결과입니다");
+    return {
+      label: "CAPTAIN AI · RESULT CARD",
+      title: clip(plain((run && run.understanding && run.understanding.goal) || (run && run.task) || "캡틴 AI"), 54),
+      task: clip(plain((run && run.task) || ""), 66),
+      lines: lines.slice(0, 5),
+      score: rep.score, date: ymd(new Date()),
+      brand: "MoneyArchiveLab",
+      foot: "© 2026 MoneyArchiveLab · 장평세",
+      rights: RIGHTS
+    };
+  }
+
+  /* ── ⑤ PDF 보고서 어댑터 — 조판만 하고, 실행이 끝나면 화면이 A4 보기를 연다(0원·0.1초) ── */
+  Adapters.register({
+    id: "pdf", kind: "data", label: "PDF 보고서",
+    note: "지금까지의 결과를 A4 보고서(제목·메타·표·본문·권리 푸터)로 조판해 인쇄·PDF 저장 화면을 엽니다.",
+    call: async function (ctx) {
+      var t0 = Date.now();
+      var m = reportModel(ctx.run, ctx.task);
+      ctx.run.export = { kind: "pdf", model: m, at: Date.now() };
+      var text = [
+        "## 📄 PDF 보고서 — 조판 완료", "",
+        "- 표지 제목: **" + m.title + "**",
+        "- 섹션 " + m.sections.length + "개 · 메타 " + m.meta.length + "항목 · 표 " + (m.table ? m.table.head.length + "열 × " + m.table.rows.length + "행" : "없음"),
+        "- 판형: A4 세로 · 인쇄 여백 14mm · 푸터 `ⓒ 2026 MoneyArchiveLab`",
+        "- 결과 카드의 **📄 PDF** 버튼으로 언제든 다시 열 수 있습니다. 브라우저 인쇄 창에서 \"PDF로 저장\"을 고르면 파일이 됩니다."
+      ].join("\n");
+      return { text: text, data: m, engine: { provider: "pdf", model: "a4", label: "PDF", ms: Date.now() - t0 }, verified: true, failmsg: "" };
+    }
+  });
+
+  /* ── ⑥ 고해상도 PNG 카드 어댑터 — 1080×1350 캔버스 조판 ── */
+  Adapters.register({
+    id: "image", kind: "data", label: "PNG 이미지 카드",
+    note: "결과를 1080×1350 프리미엄 카드로 그려 미리보기와 PNG 저장을 엽니다(엔진 호출 0회).",
+    call: async function (ctx) {
+      var t0 = Date.now();
+      var m = cardModel(ctx.run, ctx.task);
+      ctx.run.export = { kind: "png", model: m, at: Date.now() };
+      var text = [
+        "## 🖼️ 고해상도 PNG 카드 — 조판 완료", "",
+        "- 판형: **1080 × 1350 (4:5)** · 딥네이비 + 골드 프리미엄",
+        "- 제목: " + m.title,
+        "- 핵심 " + m.lines.length + "줄" + m.lines.map(function (l) { return "\n  - " + l; }).join(""),
+        "- 결과 카드의 **🖼️ PNG** 버튼으로 다시 열고 저장할 수 있습니다."
+      ].join("\n");
+      return { text: text, data: m, engine: { provider: "image", model: "1080x1350", label: "카드", ms: Date.now() - t0 }, verified: true, failmsg: "" };
+    }
+  });
+
+  /* ── ⑦ GitHub 파일 커밋·이슈 — 관리자 모드 + 이 탭의 PAT, 매번 승인 게이트 ── */
+  function ghAdmOn() { try { return !!(document.body && document.body.classList.contains("adm-ok")); } catch (e) { return false; } }
+  function ghReady() { return ghAdmOn() && !!patGet(); }
+
+  function ghParse(step) {
+    var t = String((step && step.instruction) || "");
+    var o = { repo: "", path: "", message: "", content: "", mode: "file", title: "", body: "", branch: "" };
+    var given = (step && step.gh) || null;
+    if (given) { for (var k in given) { if (given[k] != null && String(given[k]) !== "") o[k] = String(given[k]); } }
+    function grab(re) { var m = t.match(re); return m ? String(m[1]).trim() : ""; }
+    if (!o.repo) o.repo = grab(/(?:repo|저장소)\s*[:：=]\s*([A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+)/) || grab(/\b([A-Za-z0-9][A-Za-z0-9_.-]*\/[A-Za-z0-9][A-Za-z0-9_.-]*)\b/);
+    if (!o.path) o.path = grab(/(?:path|경로|파일)\s*[:：=]\s*([^\s,，;:)]+)/);
+    if (!o.message) o.message = grab(/(?:message|커밋\s*메시지|메시지|commit)\s*[:：=]\s*(.+)/);
+    if (!o.branch) o.branch = grab(/(?:branch|브랜치)\s*[:：=]\s*([^\s,]+)/);
+    if (!o.content) {
+      var fence = t.match(/```[A-Za-z0-9_+-]*\n?([\s\S]*?)```/);
+      if (fence) o.content = fence[1].replace(/\n$/, "");
+    }
+    if (!o.content) o.content = grab(/(?:content|내용|본문)\s*[:：=]\s*([\s\S]+)$/);
+    if (!o.title) o.title = grab(/(?:제목|title)\s*[:：=]\s*(.+)/);
+    if (o.mode === "issue" && !o.body) o.body = o.content || grab(/(?:본문|body)\s*[:：=]\s*([\s\S]+)$/);
+    if (/이슈|issue/i.test(t) && !o.path) o.mode = "issue";
+    if (o.mode === "issue" && !o.title) o.title = clip(o.message || plain(t.split("\n")[0]), 80);
+    return o;
+  }
+
+  function b64utf8(s) {
+    try { return btoa(unescape(encodeURIComponent(String(s)))); }
+    catch (e) { throw fail("b64", "내용을 인코딩하지 못했습니다(크기·문자 확인)."); }
+  }
+  function ghApi(method, path, body) {
+    return fetch("https://api.github.com" + path, {
+      method: method,
+      headers: {
+        "Authorization": "Bearer " + patGet(),
+        "Accept": "application/vnd.github+json",
+        "X-GitHub-Api-Version": "2022-11-28",
+        "Content-Type": "application/json"
+      },
+      body: body ? JSON.stringify(body) : undefined
+    }).then(function (r) {
+      return r.text().then(function (txt) {
+        var j = null;
+        try { j = JSON.parse(txt); } catch (e) {}
+        return { status: r.status, ok: r.ok, json: j, text: txt };
+      });
+    });
+  }
+  function ghWhy(st) {
+    if (st === 401) return "PAT가 만료됐거나 잘못됐습니다 — 관리자 모드에서 다시 연결하세요";
+    if (st === 403) return "PAT 권한이 모자라거나 API 한도입니다(Contents·Issues 쓰기 권한 필요)";
+    if (st === 404) return "저장소·경로를 찾지 못했습니다(PAT의 저장소 선택과 이름 확인)";
+    if (st === 409) return "다른 곳에서 먼저 바뀌었습니다(sha 충돌) — 다시 실행하면 최신 위에 커밋합니다";
+    if (st === 422) return "GitHub가 내용을 거부했습니다(경로·인코딩·크기 확인)";
+    return "HTTP " + st;
+  }
+
+  Adapters.register({
+    id: "github.write", kind: "remote", label: "GitHub 파일 커밋·이슈",
+    note: "관리자 모드 + 이 탭의 PAT 일 때만. 승인 게이트에서 repo·path·커밋 메시지를 확인한 뒤 Contents API 로 기록합니다.",
+    call: async function (ctx) {
+      var t0 = Date.now();
+      var eng = { provider: "github", model: "contents", label: "GitHub", ms: 0 };
+      var g = ghParse(ctx.step);
+      function out(title, lines, ok, why) {
+        eng.ms = Date.now() - t0;
+        return { text: ["### " + title, ""].concat(lines).join("\n"), engine: eng, verified: !!ok, failmsg: why || "" };
+      }
+      if (!ghReady()) {
+        return out("🐙 GitHub 쓰기가 잠겨 있습니다", [
+          "- 이 단계는 **관리자 모드**에서 PAT 를 연결했을 때만 실행됩니다(일반 화면에는 보이지 않습니다).",
+          "- 여는 법: 로고를 2.5초 안에 5번 탭(또는 주소 뒤 `?adm=1`) → 관리자 암호 → 🤖 자율 에이전트 → 🔐 GitHub 연결.",
+          "- 잠금 상태에서는 **아무것도 GitHub 에 쓰지 않았습니다**."
+        ], false, "관리자 모드·PAT 필요");
+      }
+      if (!/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(g.repo)) {
+        return out("🐙 커밋을 시작하지 않았습니다 — 저장소가 없습니다", [
+          "- `repo: 소유자/저장소` 형식으로 적어 주세요(예: `repo: wewinjps/captain-ai`).",
+          "- 그래도 안 되면 관리자 모드의 🐙 GitHub 칸에서 직접 채워 실행하세요."
+        ], false, "repo 누락");
+      }
+      if (g.mode !== "issue") {
+        if (!g.path) return out("🐙 커밋을 시작하지 않았습니다 — 경로가 없습니다", ["- `path: 폴더/파일.md` 처럼 저장소 안 경로를 적어 주세요."], false, "path 누락");
+        if (!String(g.content || "").trim()) return out("🐙 커밋을 시작하지 않았습니다 — 내용이 없습니다", ["- `content:` 뒤에 올릴 본문을 적거나 코드블록으로 넣어 주세요."], false, "content 누락");
+        if (String(g.content).length > 120000) return out("🐙 커밋을 시작하지 않았습니다 — 내용이 너무 큽니다", ["- GitHub Contents API 는 한 번에 1MB 까지입니다. 이 앱은 안전하게 120KB 로 제한합니다."], false, "내용 초과");
+        var secHit = SECRETS.filter(function (p) { return has(p.re, g.content); });
+        if (secHit.length) {
+          return out("🐙 커밋을 멈췄습니다 — 비밀값이 들어 있습니다", [
+            "- 내용에서 " + secHit.map(function (p) { return p.label; }).join(" · ") + " 로 보이는 값이 발견됐습니다.",
+            "- 저장소는 공개될 수 있습니다. 키를 빼고 다시 실행하세요. (아무것도 올리지 않았습니다)"
+          ], false, "비밀값 포함");
+        }
+      }
+
+      try {
+        var meta = await ghApi("GET", "/repos/" + g.repo);
+        if (!meta.ok) return out("🐙 저장소를 읽지 못했습니다", ["- 사유: " + ghWhy(meta.status), "- 응답: " + clip(plain(meta.text), 160)], false, ghWhy(meta.status));
+        var branch = g.branch || (meta.json && meta.json.default_branch) || "main";
+
+        if (g.mode === "issue") {
+          var title = clip(String(g.title || "").trim(), 120) || "캡틴 AI 보고";
+          var body = String(g.body || g.content || "").trim() || "(본문 없음)";
+          var ir = await ghApi("POST", "/repos/" + g.repo + "/issues", { title: title, body: body });
+          if (!ir.ok) return out("🐙 이슈를 만들지 못했습니다", ["- 사유: " + ghWhy(ir.status), "- 응답: " + clip(plain(ir.text), 160)], false, ghWhy(ir.status));
+          return out("🐙 GitHub 이슈 생성 — 완료", [
+            "- 저장소: `" + g.repo + "`",
+            "- 이슈: " + title,
+            "- 주소: " + ((ir.json && ir.json.html_url) || "(응답에 주소 없음)"),
+            "- 이 실행은 승인 게이트를 거쳤습니다."
+          ], true, "");
+        }
+
+        var cur = await ghApi("GET", "/repos/" + g.repo + "/contents/" + encodeURI(g.path) + "?ref=" + encodeURIComponent(branch));
+        var sha = "";
+        if (cur.ok && cur.json && cur.json.sha) sha = cur.json.sha;
+        else if (cur.status !== 404) {
+          return out("🐙 기존 파일을 확인하지 못했습니다", ["- 경로: `" + g.path + "`", "- 사유: " + ghWhy(cur.status)], false, ghWhy(cur.status));
+        }
+        var msg = clip(String(g.message || "").trim(), 200) || "docs: 캡틴 AI 보고서";
+        var payload = { message: msg, content: b64utf8(g.content), branch: branch };
+        if (sha) payload.sha = sha;
+        var put = await ghApi("PUT", "/repos/" + g.repo + "/contents/" + encodeURI(g.path), payload);
+        if (!put.ok) return out("🐙 커밋하지 못했습니다", [
+          "- 저장소: `" + g.repo + "` · 경로: `" + g.path + "` · 브랜치: `" + branch + "`",
+          "- 사유: " + ghWhy(put.status),
+          "- 응답: " + clip(plain(put.text), 160)
+        ], false, ghWhy(put.status));
+        return out("🐙 GitHub 파일 커밋 — 완료", [
+          "- 저장소: `" + g.repo + "` · 브랜치 `" + branch + "`",
+          "- 경로: `" + g.path + "`" + (sha ? " (기존 파일 갱신)" : " (새 파일)"),
+          "- 커밋: " + ((put.json && put.json.commit && put.json.commit.sha) || "").slice(0, 7) + " · " + msg,
+          "- 주소: " + ((put.json && put.json.commit && put.json.commit.html_url) || "https://github.com/" + g.repo),
+          "- 이 실행은 승인 게이트를 거쳤습니다."
+        ], true, "");
+      } catch (e) {
+        if (e && e.kind === "aborted") throw e;
+        return out("🐙 GitHub 연결 실패", ["- 사유: " + ((e && e.message) || "네트워크"), "- 잠시 뒤 다시 실행하거나 관리자 모드에서 PAT 를 다시 연결하세요."], false, "네트워크");
+      }
+    }
+  });
+
   /* ── ③ 외부 웹훅 슬롯 — 주소만 등록하면 계획에서 부를 수 있다 ── */
   Adapters.register({
     id: "webhook", kind: "remote", label: "외부 웹훅(등록형)",
@@ -401,7 +708,7 @@
   function bridge() { return window.CaptainBridge || null; }
   function engineLabels() { var b = bridge(); return (b && b.labels) || {}; }
   function engineName(p) {
-    var extra = { nighthawk: "나이트호크", handoff: "이관", webhook: "웹훅", pollinations: "무키 백업" };
+    var extra = { nighthawk: "나이트호크", handoff: "이관", webhook: "웹훅", pollinations: "무키 백업", pdf: "PDF", image: "카드", github: "GitHub" };
     var l = engineLabels();
     return l[p] || extra[p] || p || "엔진";
   }
@@ -481,11 +788,14 @@
   var SYS_PLAN = [
     "너는 '캡틴 AI 자율 에이전트' 2단계 「계획」 담당이다.",
     "1단계 이해 결과를 받아 2~5개 실행 단계로 나눈 JSON 객체 하나만 출력한다.",
-    "어댑터는 다음 4개만 쓴다.",
+    "어댑터는 다음 8개만 쓴다.",
     "- ai: 글쓰기·요약·분석·검수·문구·계획서처럼 이 앱 안에서 바로 되는 일",
     "- nighthawk: 나이트호크 현황·엔진·큐를 읽는 일",
     "- handoff: 실제 브라우저 조작·로그인·결제·게시처럼 이 앱이 직접 할 수 없는 일(지시서만 만든다)",
     "- webhook: 사용자가 등록한 외부 훅 호출",
+    "- pdf: 결과를 A4 보고서로 내보내는 마지막 단계(엔진 호출 없음). 보고서·PDF·인쇄·문서 저장 요청이면 결과가 다 나온 뒤에 둔다.",
+    "- image: 결과를 1080x1350 이미지 카드(PNG)로 만드는 마지막 단계(엔진 호출 없음). 카드·포스터·이미지·썸네일 요청이면 결과가 다 나온 뒤에 둔다.",
+    "- github.write: 관리자 모드 PAT 가 있을 때만 쓰는 GitHub 파일 커밋·이슈. instruction 에 repo: 소유자/저장소, path: 경로, message: 커밋 메시지, content: 본문 을 반드시 적고 approval 을 true 로 둔다.",
     "규칙:",
     "1) 설명·코드펜스 없이 JSON 만 출력한다.",
     "2) 결제·송금·외부 게시·계정·개인정보 전송·삭제가 걸린 단계는 adapter 를 handoff 로 두고 approval 을 true 로 한다.",
@@ -578,7 +888,7 @@
       if (!s || typeof s !== "object") return;
       var title = clip(String(s.title || "").trim(), 90) || ("단계 " + (i + 1));
       var adapter = String(s.adapter || "ai").toLowerCase();
-      if (["ai", "nighthawk", "handoff", "webhook"].indexOf(adapter) < 0) adapter = "ai";
+      if (["ai", "nighthawk", "nighthawk.command", "handoff", "webhook", "pdf", "report", "image", "github.write"].indexOf(adapter) < 0) adapter = "ai";
       var instruction = clip(String(s.instruction || title).trim(), 900);
       var rk = risksIn(title + " " + instruction);
       if (rk.length && adapter === "ai") adapter = "handoff";   // 되돌리기 어려운 일은 앱이 직접 하지 않는다
@@ -693,7 +1003,11 @@
   };
   Adapters.register(REGEN);
 
-  function adapterOf(step) { return Adapters.get(step.adapter) || REGEN; }
+  function adapterOf(step) {
+    var id = String(step && step.adapter || "ai").toLowerCase();
+    if (id === "report") id = "pdf";            // report 는 pdf 의 별칭
+    return Adapters.get(id) || REGEN;
+  }
 
   /* ── 작업 로그 ── */
   function logRun(run, view, phase, kind, msg, meta, status) {
@@ -876,8 +1190,19 @@
     if (step.approval && !step.approved) {
       view.phase(3);
       var why = (step.risks && step.risks.length ? step.risks : ((under && under.approvalReasons) || [])).slice(0, 4);
+      var gateNote = "";
+      if (String(step.adapter).toLowerCase() === "github.write") {
+        var g0 = ghParse(step);
+        why = [
+          "저장소: " + (g0.repo || "(지정 안 됨)"),
+          "경로: " + (g0.mode === "issue" ? "(이슈 생성)" : (g0.path || "(지정 안 됨)")),
+          (g0.mode === "issue" ? "이슈 제목: " : "커밋 메시지: ") + clip(g0.mode === "issue" ? (g0.title || "(지정 안 됨)") : (g0.message || "(지정 안 됨)"), 80),
+          "내용: " + (g0.content ? String(g0.content).replace(/\s/g, "").length + "자" : "(없음)")
+        ].concat(why).slice(0, 6);
+        gateNote = "이 단계는 GitHub 저장소에 실제로 기록합니다 — 되돌리려면 커밋 되돌리기가 필요합니다.";
+      }
       logRun(run, view, 3, "gate", "승인 게이트 — 「" + step.title + "」은(는) 되돌리기 어려운 단계입니다", (why.join(" · ") || "결제·게시·계정"), "warn");
-      var ans = await view.gate({ step: step, why: why });
+      var ans = await view.gate({ step: step, why: why, note: gateNote, plain: !!gateNote });
       if (run.stop) throw abortErr();
       if (ans.action === "reject") {
         logRun(run, view, 3, "warn", "거절하셨습니다 — 「" + step.title + "」은(는) 실행하지 않고 건너뜁니다", "", "warn");
@@ -964,16 +1289,22 @@
   var TOOL_HINTS = [
     { id: "nighthawk", re: /(나이트\s*호크|나이트호크|현황\s*판|진단|정검|엔진\s*상태|큐|대기열|막힌\s*건|회차|자율\s*회차)/ },
     { id: "nighthawk.command", re: /(원격\s*실행|워크\s*플로|workflow|액션\s*실행|다시\s*돌려|회차\s*실행|dispatch)/ },
-    { id: "handoff", re: /(로그인|업로드|결제|송금|게시|접수|본인\s*인증|캐프챠|브라우저|화면\s*조작)/ }
+    { id: "handoff", re: /(로그인|업로드|결제|송금|게시|접수|본인\s*인증|캐프챠|브라우저|화면\s*조작)/ },
+    { id: "pdf", re: /(pdf|PDF|보고서|리포트|인쇄|출력물|문서로\s*(만들|저장|내보)|A4)/ },
+    { id: "image", re: /(이미지|카드|포스터|배너|썸네일|png|PNG|짤|인포\s*그래픽|인포그래픽)/ },
+    { id: "github.write", re: /(깃허브|github|GitHub|커밋|commit|이슈|issue|저장소|repo)/ }
   ];
   function routeTools(text) {
     var t = String(text || "");
     var out = [];
     TOOL_HINTS.forEach(function (h) { if (h.re.test(t)) out.push(h.id); });
     if (out.indexOf("nighthawk.command") >= 0 && !patGet()) out = out.filter(function (x) { return x !== "nighthawk.command"; });
+    if (out.indexOf("github.write") >= 0 && !ghReady()) out = out.filter(function (x) { return x !== "github.write"; });
     if (out.indexOf("nighthawk.command") >= 0 && out.indexOf("nighthawk") < 0) out.unshift("nighthawk");
     if (!out.length) out.push("ai");
+    var needsText = out.indexOf("pdf") >= 0 || out.indexOf("image") >= 0 || out.indexOf("github.write") >= 0;
     if (out.indexOf("nighthawk") >= 0 && out.indexOf("ai") < 0) out.push("ai");
+    else if (needsText && out.indexOf("ai") < 0) out.unshift("ai");
     return out;
   }
 
@@ -1030,7 +1361,7 @@
     { n: 6, key: "repair", label: "복구" }
   ];
   var EXAMPLES = [
-    "그린마트 12월 떡 소포장 POP 문구 5종 만들고 법적 위험 표현까지 검수",
+    "그린마트 12월 떡 소포장 POP 문구 5종 만들고 PDF 보고서로 저장",
     "진주면사무소국시집 블로그 글 1편 초안 쓰고 확인 필요한 값을 표시",
     "이번 주 할 일을 정리해서 오늘·내일 실행 순서로 나눠 줘"
   ];
@@ -1074,7 +1405,7 @@
       close.appendChild(svg("M15 5l-7 7 7 7"));
       var tt = el("div", "ag-tt");
       tt.appendChild(el("b", null, "자율 에이전트"));
-      refs.sub = el("span", null, "6단계 루프 · 무료 엔진");
+      refs.sub = el("span", null, "6단계 루프 · PDF·PNG·GitHub · 무료 엔진");
       tt.appendChild(refs.sub);
       var ver = el("span", "ag-ver", "AGENT v" + VERSION);
       top.appendChild(close); top.appendChild(tt); top.appendChild(ver);
@@ -1139,6 +1470,44 @@
       pr.appendChild(refs.patInput); pr.appendChild(refs.patSave); pr.appendChild(refs.patDel);
       pat.appendChild(pr);
       pat.appendChild(el("div", "ag-fine", "관리자 모드에서만 보입니다. PAT는 이 탭의 sessionStorage에만 있고 화면·로그·결과에 남지 않습니다. 원격 실행은 매번 승인 게이트를 거칩니다."));
+
+      /* 🐙 GitHub 파일 커밋·이슈 — 관리자 + PAT 일 때만. 실행은 승인 게이트 뒤에서. */
+      var ghc = el("div", "ag-gh");
+      ghc.id = "agGhCard";
+      var gh0 = el("div", "ag-h");
+      gh0.appendChild(el("b", null, "🐙 GitHub 파일 커밋 · 이슈"));
+      refs.ghState = el("em", null, "🛡️ 승인 게이트 필수");
+      gh0.appendChild(refs.ghState);
+      ghc.appendChild(gh0);
+      var gr1 = el("div", "ag-gh-row");
+      refs.ghMode = el("select", "inp ag-gh-mode");
+      refs.ghMode.id = "agGhMode";
+      [["file", "파일 커밋"], ["issue", "이슈 생성"]].forEach(function (p) {
+        var o = document.createElement("option"); o.value = p[0]; o.textContent = p[1]; refs.ghMode.appendChild(o);
+      });
+      refs.ghRepo = el("input", "inp");
+      refs.ghRepo.type = "text"; refs.ghRepo.id = "agGhRepo";
+      refs.ghRepo.placeholder = "wewinjps/captain-ai";
+      refs.ghRepo.value = "wewinjps/captain-ai";
+      gr1.appendChild(refs.ghMode); gr1.appendChild(refs.ghRepo);
+      ghc.appendChild(gr1);
+      refs.ghPath = el("input", "inp"); refs.ghPath.type = "text"; refs.ghPath.id = "agGhPath";
+      refs.ghPath.placeholder = "저장소 안 경로 · 예) docs/captain-report.md";
+      refs.ghMsg = el("input", "inp"); refs.ghMsg.type = "text"; refs.ghMsg.id = "agGhMsg";
+      refs.ghMsg.placeholder = "커밋 메시지 · 예) docs: 캡틴 AI 보고서";
+      refs.ghTitle = el("input", "inp"); refs.ghTitle.type = "text"; refs.ghTitle.id = "agGhTitle";
+      refs.ghTitle.placeholder = "이슈 제목"; refs.ghTitle.hidden = true;
+      refs.ghBody = el("textarea", "ag-inp"); refs.ghBody.id = "agGhBody";
+      refs.ghBody.rows = 4; refs.ghBody.maxLength = 20000;
+      refs.ghBody.placeholder = "올릴 내용(마크다운) 또는 이슈 본문";
+      refs.ghRun = el("button", "btn primary sm", "🐙 승인 후 실행");
+      refs.ghRun.type = "button"; refs.ghRun.id = "agGhRun";
+      ghc.appendChild(refs.ghPath); ghc.appendChild(refs.ghMsg); ghc.appendChild(refs.ghTitle); ghc.appendChild(refs.ghBody);
+      var gact = el("div", "ag-actions");
+      gact.appendChild(refs.ghRun);
+      ghc.appendChild(gact);
+      ghc.appendChild(el("div", "ag-fine", "실행을 누르면 🛡️ 승인 게이트가 저장소·경로·커밋 메시지를 다시 보여 줍니다. 승인 전에는 아무것도 올라가지 않습니다. 비밀값(키·토큰)이 섞인 내용은 커밋하지 않습니다."));
+      pat.appendChild(ghc);
       body.appendChild(pat);
 
       /* 스테퍼 */
@@ -1198,7 +1567,9 @@
       var ob = el("div", "ag-hb");
       var ocopy = el("button", null, "복사"); ocopy.type = "button"; ocopy.id = "agOutCopy";
       var osave = el("button", null, ".md 저장"); osave.type = "button"; osave.id = "agOutSave";
-      ob.appendChild(ocopy); ob.appendChild(osave);
+      var opdf = el("button", null, "📄 PDF"); opdf.type = "button"; opdf.id = "agOutPdf";
+      var opng = el("button", null, "🖼️ PNG"); opng.type = "button"; opng.id = "agOutPng";
+      ob.appendChild(ocopy); ob.appendChild(osave); ob.appendChild(opdf); ob.appendChild(opng);
       oh.appendChild(ob);
       outCard.appendChild(oh);
       refs.outMd = el("div", "md ag-md");
@@ -1259,6 +1630,42 @@
 
       document.body.appendChild(root);
 
+      /* 📄 A4 보고서 보기 — 인쇄하면 이 화면만 A4 로 나간다(본문 밖에 두어 앱 CSS와 섞이지 않게) */
+      var rp = el("section", "agr");
+      rp.id = "agReport"; rp.hidden = true;
+      var rbar = el("div", "agr-bar");
+      rbar.appendChild(el("span", "agr-bar-t", "📄 A4 보고서 미리보기"));
+      refs.repPrint = el("button", "btn primary sm", "🖨 인쇄 / PDF 저장");
+      refs.repPrint.type = "button"; refs.repPrint.id = "agrPrint";
+      refs.repClose = el("button", "btn sm", "닫기");
+      refs.repClose.type = "button"; refs.repClose.id = "agrClose";
+      rbar.appendChild(refs.repPrint); rbar.appendChild(refs.repClose);
+      rp.appendChild(rbar);
+      var rscroll = el("div", "agr-scroll"); rscroll.id = "agrScroll";
+      refs.repSheet = el("div", "agr-sheet"); refs.repSheet.id = "agrSheet";
+      rscroll.appendChild(refs.repSheet);
+      rp.appendChild(rscroll);
+      document.body.appendChild(rp);
+
+      /* 🖼️ PNG 카드 보기 — 1080×1350 캔버스 */
+      var pg = el("section", "agpng");
+      pg.id = "agPng"; pg.hidden = true;
+      var pbar = el("div", "agr-bar");
+      pbar.appendChild(el("span", "agr-bar-t", "🖼️ PNG 카드 1080×1350"));
+      refs.pngSave = el("button", "btn primary sm", "🖼️ PNG 저장");
+      refs.pngSave.type = "button"; refs.pngSave.id = "agPngSave";
+      refs.pngClose = el("button", "btn sm", "닫기");
+      refs.pngClose.type = "button"; refs.pngClose.id = "agPngClose";
+      pbar.appendChild(refs.pngSave); pbar.appendChild(refs.pngClose);
+      pg.appendChild(pbar);
+      var pwrap = el("div", "agpng-w");
+      refs.canvas = document.createElement("canvas");
+      refs.canvas.id = "agPngCanvas"; refs.canvas.width = 1080; refs.canvas.height = 1350;
+      refs.canvas.setAttribute("aria-label", "PNG 카드 미리보기");
+      pwrap.appendChild(refs.canvas);
+      pg.appendChild(pwrap);
+      document.body.appendChild(pg);
+
       /* 이벤트 */
       close.addEventListener("click", closePanel);
       refs.run.addEventListener("click", function () { start(); });
@@ -1274,6 +1681,15 @@
       clearBtn.addEventListener("click", clearAll);
       ocopy.addEventListener("click", copyOut);
       osave.addEventListener("click", saveOut);
+      opdf.addEventListener("click", function () { showReport(lastRun); });
+      opng.addEventListener("click", function () { showCard(lastRun); });
+      refs.repPrint.addEventListener("click", printReport);
+      refs.repClose.addEventListener("click", function () { hideOverlay("agReport"); });
+      refs.pngSave.addEventListener("click", function () { downloadPNG(refs.canvas); });
+      refs.pngClose.addEventListener("click", function () { hideOverlay("agPng"); });
+      refs.ghMode.addEventListener("change", paintGh);
+      refs.ghRun.addEventListener("click", function () { if (running) { toast("실행 중입니다"); return; } start("github"); });
+      window.addEventListener("resize", function () { if (refs.repSheet && document.getElementById("agReport") && !document.getElementById("agReport").hidden) fitReport(); });
       refs.gateOk.addEventListener("click", function () { settleGate({ action: "approve" }); });
       refs.gateNo.addEventListener("click", function () { settleGate({ action: "reject" }); });
       refs.gateEdit.addEventListener("click", function () {
@@ -1366,7 +1782,8 @@
       var b = el("div", "b");
       var t = el("div", "t");
       t.appendChild(document.createTextNode(s.title));
-      var label = s.adapter === "ai" ? "AI" : s.adapter === "nighthawk" ? "진단" : s.adapter === "nighthawk.command" ? "원격" : s.adapter === "handoff" ? "이관" : "웹훅";
+      var ADP = { ai: "AI", nighthawk: "진단", "nighthawk.command": "원격", handoff: "이관", webhook: "웹훅", pdf: "PDF", report: "PDF", image: "카드", "github.write": "GitHub" };
+      var label = ADP[String(s.adapter).toLowerCase()] || "웹훅";
       t.appendChild(el("span", "ag-tag " + String(s.adapter).replace(".", "-"), label));
       if (s.approval) t.appendChild(el("span", "ag-tag gate", "승인 필요"));
       b.appendChild(t);
@@ -1393,10 +1810,11 @@
         pendingGate = resolve;
         refs.gateWhy.textContent = "「" + req.step.title + "」은(는) 되돌리기 어려운 단계입니다. 승인해야 다음으로 넘어갑니다.";
         refs.gateList.replaceChildren();
+        var tail = req.plain ? "" : " — 실행 전에 한 번 더 확인합니다";
         (req.why.length ? req.why : ["되돌리기 어려운 동작"]).forEach(function (w) {
-          refs.gateList.appendChild(el("span", null, "· " + w + " — 실행 전에 한 번 더 확인합니다"));
+          refs.gateList.appendChild(el("span", null, "· " + w + tail));
         });
-        refs.gateList.appendChild(el("span", null, "· 이 단계는 앱이 직접 결제·게시·로그인을 하지 않습니다. 문안과 절차만 만듭니다."));
+        refs.gateList.appendChild(el("span", null, req.note || "· 이 단계는 앱이 직접 결제·게시·로그인을 하지 않습니다. 문안과 절차만 만듭니다."));
         refs.gateBox.hidden = true;
         refs.gateText.value = "";
         refs.gateOk.disabled = false; refs.gateNo.disabled = false; refs.gateEdit.disabled = false;
@@ -1431,6 +1849,14 @@
         var d = new Date();
         task = "나이트호크 총괄 관제 — 8트랙·엔진·막힌 건·대기열 진단 (" + pad2(d.getMonth() + 1) + "-" + pad2(d.getDate()) + " " + pad2(d.getHours()) + ":" + pad2(d.getMinutes()) + ")";
         refs.input.value = task;
+      } else if (presetKey === "github") {
+        if (!ghReady()) { toast("관리자 모드에서 PAT 를 연결해야 GitHub 쓰기가 켜집니다"); return; }
+        var gp = ghPreset();
+        if (gp && gp.err) { toast(gp.err); return; }
+        preset = { under: gp.under, plan: gp.plan };
+        mode = "github";
+        task = gp.under.goal;
+        refs.input.value = task;
       } else {
         if (!task) { refs.input.focus(); toast("맡길 일을 적어 주세요"); return; }
       }
@@ -1454,6 +1880,11 @@
         var res = await runAgent(task, view, runningRef, preset);
         lastRun = res.run; lastSum = res.summary;
         saveLast(res.run, res.text, res.summary, mode);
+        lastRun = res.run;
+        if (res.run && res.run.export) {
+          if (res.run.export.kind === "pdf") { try { showReport(res.run); } catch (e) {} }
+          else if (res.run.export.kind === "png") { try { showCard(res.run); } catch (e) {} }
+        }
       } catch (e) {
         if (e && e.kind === "aborted") {
           setPhase(0);
@@ -1546,6 +1977,314 @@
       setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 800);
       toast(".md 파일로 저장했습니다");
     }
+
+    /* ══════════ V2 · A4 보고서 보기 / 인쇄(PDF) ══════════ */
+    function hideOverlay(id) {
+      var n = document.getElementById(id);
+      if (n) { n.hidden = true; n.classList.remove("on"); }
+      document.body.classList.remove("ag-printing");
+    }
+    function showReport(run) {
+      if (!built) build();
+      var m = (run && run.export && run.export.model) || reportModel(run || lastRun, lastText);
+      paintReport(m);
+      var n = document.getElementById("agReport");
+      if (!n) return;
+      n.hidden = false; n.classList.add("on");
+      fitReport();
+      var sc = document.getElementById("agrScroll");
+      if (sc) sc.scrollTop = 0;
+      toast("A4 보고서를 열었습니다 — 🖨 인쇄 / PDF 저장");
+    }
+    function paintReport(m) {
+      var sheet = refs.repSheet;
+      if (!sheet) return;
+      sheet.replaceChildren();
+      sheet.appendChild(el("div", "agr-eye", "CAPTAIN AI · REPORT " + (m.ver || "")));
+      sheet.appendChild(el("h1", "agr-title", m.title));
+      if (m.task) sheet.appendChild(el("p", "agr-lede", "요청 — " + m.task));
+      sheet.appendChild(el("div", "agr-rule"));
+
+      var mt = el("table", "agr-meta"), tbody = el("tbody");
+      for (var i = 0; i < m.meta.length; i += 2) {
+        var tr = el("tr");
+        [m.meta[i], m.meta[i + 1]].forEach(function (x) {
+          if (!x) { tr.appendChild(el("th")); tr.appendChild(el("td")); return; }
+          tr.appendChild(el("th", null, x.k));
+          tr.appendChild(el("td", null, x.v));
+        });
+        tbody.appendChild(tr);
+      }
+      mt.appendChild(tbody);
+      sheet.appendChild(mt);
+
+      m.sections.forEach(function (sec, k) {
+        var box = el("section", "agr-sec");
+        var h = el("div", "agr-h2");
+        h.appendChild(el("span", "agr-n", pad2(k + 1)));
+        h.appendChild(el("span", "agr-ht", sec.title));
+        box.appendChild(h);
+        var bd = el("div", "agr-md");
+        var b = bridge();
+        if (b && typeof b.md === "function") bd.innerHTML = b.md(sec.text);   // 앱 변환기가 먼저 이스케이프한다
+        else String(sec.text).split(/\n{2,}/).forEach(function (p) { bd.appendChild(el("p", null, p)); });
+        box.appendChild(bd);
+        sheet.appendChild(box);
+      });
+
+      if (m.table) {
+        var tw = el("section", "agr-sec agr-tbl");
+        var th = el("div", "agr-h2");
+        th.appendChild(el("span", "agr-n", "표"));
+        th.appendChild(el("span", "agr-ht", "요약 표" + (m.tableFrom ? " · " + m.tableFrom : "")));
+        tw.appendChild(th);
+        var tb = el("table"), thead = el("thead"), hr = el("tr");
+        m.table.head.forEach(function (c) { hr.appendChild(el("th", null, c)); });
+        thead.appendChild(hr); tb.appendChild(thead);
+        var tbd = el("tbody");
+        m.table.rows.forEach(function (r) {
+          var row = el("tr");
+          m.table.head.forEach(function (_, n) { row.appendChild(el("td", null, r[n] || "")); });
+          tbd.appendChild(row);
+        });
+        tb.appendChild(tbd);
+        tw.appendChild(tb);
+        sheet.appendChild(tw);
+      }
+
+      var foot = el("footer", "agr-foot");
+      foot.appendChild(el("div", "agr-rights", m.rights));
+      foot.appendChild(el("div", "agr-fine", "발행 캡틴 AI " + (m.ver || "") + " · 무료 엔진 0원 · 키·개인정보 가림 처리 · 이 보고서의 권리는 창작자에게 있습니다."));
+      sheet.appendChild(foot);
+    }
+    function fitReport() {
+      var n = document.getElementById("agReport"), sheet = refs.repSheet, wrap = document.getElementById("agrScroll");
+      if (!n || !sheet || !wrap) return;
+      var avail = Math.max(240, (n.clientWidth || window.innerWidth || 360) - 16);
+      var paper = 794;   // 210mm @96dpi
+      var s = Math.min(1, avail / paper);
+      sheet.style.transformOrigin = "top center";
+      sheet.style.transform = "scale(" + s + ")";
+      wrap.style.height = Math.ceil(sheet.offsetHeight * s + 20) + "px";
+    }
+    function printReport() {
+      var n = document.getElementById("agReport");
+      if (!n || n.hidden) { toast("먼저 📄 PDF 보고서를 열어 주세요"); return; }
+      var done = function () {
+        document.body.classList.remove("ag-printing");
+        try { window.removeEventListener("afterprint", done); } catch (e) {}
+      };
+      try { window.addEventListener("afterprint", done); } catch (e) {}
+      document.body.classList.add("ag-printing");
+      setTimeout(function () {
+        try { window.print(); } catch (e) { toast("이 브라우저에서는 인쇄 창을 열 수 없습니다"); }
+        setTimeout(done, 1500);
+      }, 80);
+    }
+
+    /* ══════════ V2 · 1080×1350 PNG 카드 ══════════ */
+    function rrect(g, x, y, w, h, r) {
+      g.beginPath();
+      g.moveTo(x + r, y);
+      g.lineTo(x + w - r, y); g.quadraticCurveTo(x + w, y, x + w, y + r);
+      g.lineTo(x + w, y + h - r); g.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+      g.lineTo(x + r, y + h); g.quadraticCurveTo(x, y + h, x, y + h - r);
+      g.lineTo(x, y + r); g.quadraticCurveTo(x, y, x + r, y);
+      g.closePath();
+    }
+    function wrapLines(g, text, maxW, maxLines) {
+      var words = String(text || "").split(/\s+/).filter(Boolean), lines = [], cur = "";
+      function flush() { if (cur) { lines.push(cur); cur = ""; } }
+      words.forEach(function (w) {
+        var cand = cur ? cur + " " + w : w;
+        if (g.measureText(cand).width <= maxW) { cur = cand; return; }
+        flush();
+        if (g.measureText(w).width <= maxW) { cur = w; return; }
+        var chunk = "";
+        String(w).split("").forEach(function (ch) {
+          if (chunk && g.measureText(chunk + ch).width > maxW) { lines.push(chunk); chunk = ch; }
+          else chunk += ch;
+        });
+        cur = chunk;
+      });
+      flush();
+      if (!lines.length) lines = [""];
+      if (maxLines && lines.length > maxLines) {
+        lines = lines.slice(0, maxLines);
+        var last = lines[maxLines - 1];
+        lines[maxLines - 1] = (last.length > 1 ? last.slice(0, last.length - 1) : last) + "…";
+      }
+      return lines;
+    }
+    function drawCard(cnv, m) {
+      var W = 1080, H = 1350;
+      cnv.width = W; cnv.height = H;
+      var g = cnv.getContext("2d");
+      if (!g) return;
+      g.clearRect(0, 0, W, H);
+      g.textBaseline = "top";
+      var bg = g.createLinearGradient(0, 0, W, H);
+      bg.addColorStop(0, "#0A1729"); bg.addColorStop(0.55, "#0E2340"); bg.addColorStop(1, "#071120");
+      g.fillStyle = bg; g.fillRect(0, 0, W, H);
+      var rg = g.createRadialGradient(W * 0.84, H * 0.1, 30, W * 0.84, H * 0.1, 780);
+      rg.addColorStop(0, "rgba(201,162,39,0.20)"); rg.addColorStop(1, "rgba(201,162,39,0)");
+      g.fillStyle = rg; g.fillRect(0, 0, W, H);
+      g.strokeStyle = "rgba(201,162,39,0.55)"; g.lineWidth = 2;
+      rrect(g, 44, 44, W - 88, H - 88, 26); g.stroke();
+      g.strokeStyle = "rgba(255,255,255,0.07)"; g.lineWidth = 1;
+      rrect(g, 58, 58, W - 116, H - 116, 20); g.stroke();
+
+      var pad = 96, maxW = W - pad * 2;
+      g.fillStyle = GOLD; g.font = "700 24px " + FONT_KR;
+      try { g.letterSpacing = "4px"; } catch (e) {}
+      g.fillText(m.label || "CAPTAIN AI · RESULT CARD", pad, 104);
+      try { g.letterSpacing = "0px"; } catch (e) {}
+      g.fillStyle = GOLD; g.fillRect(pad, 150, 96, 3);
+
+      g.fillStyle = "#FFFFFF"; g.font = "800 62px " + FONT_KR;
+      var y = 194;
+      wrapLines(g, m.title, maxW, 3).forEach(function (ln) { g.fillText(ln, pad, y); y += 76; });
+
+      if (m.task) {
+        g.fillStyle = "#9FB6D2"; g.font = "500 27px " + FONT_KR;
+        y += 8;
+        wrapLines(g, m.task, maxW, 2).forEach(function (ln) { g.fillText(ln, pad, y); y += 40; });
+      }
+
+      y += 24;
+      g.strokeStyle = "rgba(255,255,255,0.14)"; g.lineWidth = 1;
+      g.beginPath(); g.moveTo(pad, y); g.lineTo(W - pad, y); g.stroke();
+      y += 32;
+      g.fillStyle = GOLD; g.font = "700 23px " + FONT_KR;
+      g.fillText("핵심 " + m.lines.length + "가지", pad, y);
+      y += 48;
+
+      g.font = "500 31px " + FONT_KR;
+      var limit = H - 250;
+      var measured = m.lines.map(function (ln) { return wrapLines(g, ln, maxW - 42, 2); });
+      var need = measured.reduce(function (n, l) { return n + l.length * 42; }, 0);
+      var gap = measured.length > 1
+        ? Math.min(60, Math.max(16, Math.round((limit - y - need) / measured.length)))
+        : 18;
+      measured.forEach(function (lines) {
+        if (y > limit) return;
+        g.fillStyle = GOLD;
+        g.beginPath(); g.arc(pad + 7, y + 15, 6, 0, Math.PI * 2); g.fill();
+        g.fillStyle = "#E9F0F8";
+        lines.forEach(function (t) {
+          if (y > limit) return;
+          g.fillText(t, pad + 34, y); y += 42;
+        });
+        y += gap;
+      });
+
+      /* 남는 아래 공간 — 골드 톤 엠블럼으로 채워 허전하지 않게 */
+      var rest = (H - 250) - y;
+      if (rest > 128) {
+        var cx = W / 2, cy = y + rest / 2 - 14, rr = Math.max(46, Math.min(132, rest / 2 - 22));
+        g.save();
+        g.globalAlpha = 0.22;
+        g.strokeStyle = GOLD; g.lineWidth = 2;
+        g.beginPath(); g.arc(cx, cy, rr, 0, Math.PI * 2); g.stroke();
+        g.beginPath(); g.arc(cx, cy, rr - 14, 0, Math.PI * 2); g.stroke();
+        g.fillStyle = GOLD;
+        g.beginPath();
+        g.moveTo(cx, cy - rr + 34); g.lineTo(cx + 22, cy); g.lineTo(cx, cy + rr - 34); g.lineTo(cx - 22, cy);
+        g.closePath(); g.fill();
+        g.globalAlpha = 0.34;
+        g.font = "700 20px " + FONT_KR; g.textAlign = "center";
+        try { g.letterSpacing = "5px"; } catch (e) {}
+        g.fillText("CAPTAIN AI", cx, cy + rr + 26);
+        try { g.letterSpacing = "0px"; } catch (e) {}
+        g.textAlign = "left";
+        g.restore();
+      }
+
+      var fy = H - 190;
+      g.strokeStyle = "rgba(201,162,39,0.5)"; g.lineWidth = 2;
+      g.beginPath(); g.moveTo(pad, fy); g.lineTo(W - pad, fy); g.stroke();
+      g.fillStyle = "#FFFFFF"; g.font = "700 33px " + FONT_KR;
+      g.fillText(m.brand || "MoneyArchiveLab", pad, fy + 26);
+      g.textAlign = "right";
+      g.fillStyle = "#8FA8C6"; g.font = "500 24px " + FONT_KR;
+      g.fillText(m.date || "", W - pad, fy + 34);
+      g.textAlign = "left";
+      g.fillStyle = "#7F97B4"; g.font = "500 21px " + FONT_KR;
+      g.fillText(m.foot || "", pad, fy + 76);
+      if (m.score) {
+        var bx = W - pad - 214, by = 96;
+        g.strokeStyle = "rgba(201,162,39,0.7)"; g.lineWidth = 2;
+        rrect(g, bx, by, 214, 56, 28); g.stroke();
+        g.fillStyle = GOLD; g.font = "700 22px " + FONT_KR; g.textAlign = "center";
+        g.fillText("QUALITY " + m.score, bx + 107, by + 17);
+        g.textAlign = "left";
+      }
+    }
+    function showCard(run) {
+      if (!built) build();
+      var m = (run && run.export && run.export.model) || cardModel(run || lastRun, lastText);
+      drawCard(refs.canvas, m);
+      var n = document.getElementById("agPng");
+      if (!n) return;
+      n.hidden = false; n.classList.add("on");
+      toast("1080×1350 카드를 만들었습니다 — 🖼️ PNG 저장");
+    }
+    function downloadPNG(cnv) {
+      if (!cnv) return;
+      var d = new Date();
+      var name = "캡틴AI-카드-" + ymd(d).replace(/-/g, "") + "-" + hhmm(d).replace(":", "") + ".png";
+      try {
+        cnv.toBlob(function (b) {
+          if (!b) { toast("PNG를 만들지 못했습니다 — 다시 시도해 주세요"); return; }
+          var a = document.createElement("a");
+          a.href = URL.createObjectURL(b);
+          a.download = name;
+          document.body.appendChild(a); a.click();
+          setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 900);
+          toast("🖼️ PNG 카드(1080×1350)를 저장했습니다");
+        }, "image/png");
+      } catch (e) { toast("이 브라우저에서는 PNG 저장을 지원하지 않습니다"); }
+    }
+
+    /* ══════════ V2 · GitHub 쓰기(관리자 + PAT + 승인 게이트) ══════════ */
+    function paintGh() {
+      if (!refs.ghMode) return;
+      var issue = refs.ghMode.value === "issue";
+      refs.ghPath.hidden = issue;
+      refs.ghTitle.hidden = !issue;
+      refs.ghState.textContent = ghReady() ? "🛡️ 승인 게이트 필수 · PAT 연결됨" : "🛡️ 승인 게이트 필수 · PAT 미연결";
+    }
+    function ghPreset() {
+      var mode = refs.ghMode.value === "issue" ? "issue" : "file";
+      var g = {
+        repo: refs.ghRepo.value.trim(), mode: mode,
+        path: mode === "file" ? refs.ghPath.value.trim() : "",
+        message: refs.ghMsg.value.trim(),
+        title: mode === "issue" ? refs.ghTitle.value.trim() : "",
+        content: refs.ghBody.value
+      };
+      if (!/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(g.repo)) return { err: "저장소를 소유자/저장소 형식으로 적어 주세요" };
+      if (mode === "file" && !g.path) return { err: "저장할 파일 경로를 적어 주세요" };
+      if (!String(g.content).trim()) return { err: "올릴 내용을 적어 주세요" };
+      if (mode === "issue" && !g.title) g.title = clip(plain(g.content.split("\n")[0]), 80);
+      if (!g.message) g.message = mode === "issue" ? "chore: 캡틴 AI 이슈" : "docs: 캡틴 AI 보고서";
+      var instr = "repo: " + g.repo + ", " + (mode === "issue" ? "issue" : "path: " + g.path) + ", message: " + g.message;
+      return {
+        under: {
+          goal: "GitHub " + (mode === "issue" ? "이슈 생성" : "파일 커밋") + " — " + g.repo + (g.path ? " / " + g.path : ""),
+          deliverable: mode === "issue" ? "GitHub 이슈 주소" : "GitHub 커밋 주소",
+          constraints: ["관리자 모드 + 이번 탭 PAT", "승인 게이트 필수", "비밀값 0건", "비용 0원"],
+          risks: ["GitHub 저장소에 실제로 기록됩니다"],
+          needsApproval: true, approvalReasons: ["GitHub 원격 쓰기"], keywords: ["github", "commit"], fallback: false
+        },
+        plan: { steps: [{
+          idx: 0, title: mode === "issue" ? "GitHub 이슈 생성" : "GitHub 파일 커밋",
+          adapter: "github.write", instruction: instr, output: "커밋·이슈 주소",
+          approval: true, risks: ["GitHub 저장소에 실제로 기록됩니다"], gh: g
+        }] }
+      };
+    }
+
     function copyText(text, done) {
       var ok = function () { toast(done); };
       if (navigator.clipboard && navigator.clipboard.writeText) {
@@ -1645,6 +2384,7 @@
       var p = patGet();
       refs.patState.textContent = p ? "연결됨 · 끝 " + p.slice(-4) : "미연결";
       refs.patDel.hidden = !p;
+      paintGh();
     }
     async function patConnect() {
       var v = refs.patInput.value.trim();
@@ -1711,7 +2451,7 @@
     }
     function isOpen() { return !!(root && !root.hidden); }
 
-    return { build: build, open: open, close: closePanel, isOpen: isOpen, start: start, refs: refs, _log: log };
+    return { build: build, open: open, close: closePanel, isOpen: isOpen, start: start, refs: refs, _log: log, showReport: showReport, showCard: showCard, printReport: printReport };
   })();
 
   /* ═══════════════════════════ 7. 부트 — 상단 버튼에 연결 ═══════════════════════════ */
@@ -1742,6 +2482,12 @@
     mask: function (text) { return maskText(text); },
     risks: function (text) { return risksIn(text).map(function (r) { return r.label; }); },
     route: function (text) { return routeTools(text); },
+    report: function (run, text) { return reportModel(run, text); },
+    card: function (run, text) { return cardModel(run, text); },
+    gh: function (step) { return ghParse(step); },
+    githubReady: function () { return ghReady(); },
+    openReport: function (run) { UI.showReport(run); },
+    openCard: function (run) { UI.showCard(run); },
     nighthawk: async function () { return nhCollect(); },
     history: function () { return histList(); },
     pat: { set: patSet, has: function () { return !!patGet(); }, tail: patTail }
