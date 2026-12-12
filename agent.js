@@ -1682,6 +1682,9 @@
     function open() {
       build();
       if (!root.hidden) return;
+      lsSet(NS + "seen", true);
+      var b0 = document.getElementById("agentBtn");
+      if (b0) b0.classList.remove("ag-new");
       root.hidden = false;
       root.classList.add("on");
       document.body.classList.add("body-ag");
@@ -1716,6 +1719,7 @@
     UI.build();
     var btn = document.getElementById("agentBtn");
     if (btn) {
+      if (!lsGet(NS + "seen", false)) btn.classList.add("ag-new");
       btn.addEventListener("click", function () { UI.isOpen() ? UI.close() : UI.open(); });
     }
   }

@@ -18,6 +18,13 @@ html[data-theme="dark"]{
 }
 #agentPanel.on{ display:flex; }
 
+/* 상단 🤖 버튼 — 처음 한 번은 점으로 알려 준다(연 뒤에는 사라진다) */
+#agentBtn{ position:relative; }
+#agentBtn.ag-new::after{
+  content:""; position:absolute; top:8px; right:9px; width:5px; height:5px; border-radius:50%;
+  background:var(--ink); box-shadow:0 0 0 2px var(--bg);
+}
+
 /* ---------- 상단 ---------- */
 .ag-top{
   flex:0 0 auto; display:flex; align-items:center; gap:9px;
