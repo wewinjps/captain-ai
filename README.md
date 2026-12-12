@@ -45,7 +45,7 @@
 
 **확장 슬롯** — `window.CaptainAdapters.register({id, kind, label, call})` 로 어댑터를 더하고, `CaptainAdapters.setWebhook("이름", "https://…")` 로 외부 웹훅을 연결하면 계획에서 `webhook` 단계로 쓸 수 있습니다. `window.CaptainAgent` 로 채점·가림·라우팅·히스토리를 직접 확인할 수도 있습니다.
 
-검증: `python3 verify_agent.py` (390·1280 화면, 콘솔 오류 0, 넘침 0, 게이트·복구·자기성찰·관제·히스토리 실동작)
+검증: `python3 verify_agent.py [--live]` (390·1280 화면, 콘솔 오류 0, 넘침 0, Gemini 직결 경로, 게이트·복구·자기성찰·관제·히스토리 실동작)
 
 ### v5.4.0에서 달라진 점 (최강 무료 엔진 재정비 · 실제 응답 검증)
 

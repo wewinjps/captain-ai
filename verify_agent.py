@@ -163,13 +163,35 @@ def route_ai(route):
     except Exception:
         body = {}
     txt = mock_answer(body)
-    route.fulfill(status=200, content_type="application/json",
+    route.fulfill(status=200, headers={"Content-Type": "application/json", "Access-Control-Allow-Origin": "*"},
                   body=json.dumps({"choices": [{"message": {"content": txt}}], "usage": {}}))
+
+
+def route_gemini(route):
+    """Gemini 직결 경로 — 사용자 폰과 같은 엔진(키 있음) 상태를 검사한다."""
+    try:
+        body = json.loads(route.request.post_data or "{}")
+    except Exception:
+        body = {}
+    system = ""
+    si = body.get("systemInstruction") or {}
+    if isinstance(si, dict):
+        parts = si.get("parts") or []
+        if parts and isinstance(parts[0], dict):
+            system = parts[0].get("text") or ""
+    last = ""
+    contents = body.get("contents") or []
+    if contents:
+        parts = contents[-1].get("parts") or []
+        last = "\n".join(p.get("text", "") for p in parts if isinstance(p, dict))
+    txt = mock_answer({"system": system, "messages": [{"role": "system", "content": system}, {"role": "user", "content": last}]})
+    route.fulfill(status=200, headers={"Content-Type": "application/json", "Access-Control-Allow-Origin": "*"},
+                  body=json.dumps({"candidates": [{"content": {"parts": [{"text": txt}]}, "finishReason": "STOP"}]}, ensure_ascii=False))
 
 
 def route_nh(route):
     name = route.request.url.split("/data/")[-1].split("?")[0]
-    route.fulfill(status=200, content_type="application/json",
+    route.fulfill(status=200, headers={"Content-Type": "application/json", "Access-Control-Allow-Origin": "*"},
                   body=json.dumps(NH.get(name, {}), ensure_ascii=False))
 
 
@@ -352,6 +374,38 @@ def run_mobile(browser, fails, base):
     ctx.close()
 
 
+def run_gemini_path(browser, fails):
+    """키가 있는 사용자(폰)와 같은 Gemini 직결 경로 — 하루 주요 경로라 따로 검사한다."""
+    ctx = browser.new_context(viewport={"width": 390, "height": 844}, locale="ko-KR")
+    page = ctx.new_page()
+    errors = []
+    page.on("console", lambda m: errors.append(m.text) if m.type == "error" else None)
+    page.on("pageerror", lambda e: errors.append("pageerror: " + str(e)))
+    page.add_init_script("try{localStorage.setItem('mas.keys', JSON.stringify(['AIzaFAKEFORPATHCHECK0123456789']));}catch(e){}")
+    page.route(re.compile(r".*generativelanguage\.googleapis\.com.*"), route_gemini)
+    page.route(re.compile(r".*nighthawk-command/data/.*"), route_nh)
+    page.goto(f"http://127.0.0.1:{PORT}/index.html", wait_until="load")
+    page.wait_for_timeout(2500)
+    av = page.evaluate("() => (window.CaptainBridge && window.CaptainBridge.available()) || []")
+    if av != ["gemini"]:
+        fails.append("키가 있을 때 Gemini 가 1순위가 아닙니다: %s" % av)
+    page.click("#agentBtn")
+    page.wait_for_selector("#agentPanel.on", timeout=6000)
+    page.fill("#agInput", "그린마트 POP 문구 만들기")
+    page.click("#agRun")
+    wait_done(page)
+    page.wait_for_timeout(400)
+    log = page.inner_text("#agLogRows")
+    out = page.inner_text("#agOutMd")
+    if "Gemini" not in log:
+        fails.append("Gemini 엔진 경로가 로그에 없습니다")
+    if "POP 문구" not in out:
+        fails.append("Gemini 경로 실행 결과가 비었습니다")
+    if errors:
+        fails.append("Gemini 경로 콘솔 오류 %d건: %s" % (len(errors), " | ".join(errors[:3])))
+    ctx.close()
+
+
 def run_desktop(browser, fails):
     ctx = browser.new_context(viewport={"width": 1280, "height": 900}, locale="ko-KR")
     page = ctx.new_page()
@@ -409,6 +463,7 @@ def main():
         with sync_playwright() as p:
             browser = p.chromium.launch(args=["--no-sandbox"])
             run_mobile(browser, fails, f"http://127.0.0.1:{PORT}/")
+            run_gemini_path(browser, fails)
             run_desktop(browser, fails)
             if live:
                 run_live(browser, fails)
