@@ -265,7 +265,9 @@
   function nhReport(d) {
     var L = [];
     var when = new Date(d.at);
-    L.push("### 🛰️ 나이트호크 총괄 진단 (읽기 전용)");
+    L.push("### 🛰️ 나이트호크 총괄 진단 (읽기 전용)  [나이트] 두뇌→필터 · 4 files");
+    L.push("");
+    L.push("> 배지 규칙 — [피클] 대화·판단·외부 인증 / [캡틴] 이 앱 생성·검수 / [나이트] 무인 회차·발행");
     L.push("");
     L.push("읽은 시각 " + when.getFullYear() + "-" + pad2(when.getMonth() + 1) + "-" + pad2(when.getDate()) + " " + pad2(when.getHours()) + ":" + pad2(when.getMinutes()) +
       (d.runs && d.runs.generated_at ? " · 회차 기록 " + String(d.runs.generated_at).replace("T", " ").slice(0, 16) : ""));
@@ -1194,9 +1196,25 @@
     return Adapters.get(id) || REGEN;
   }
 
+  /* ── 실행 주체 배지(2026-12-13 "누가 했는지 무조건 표시") ──
+     피클=대화·판단·외부 인증 / 캡틴=이 앱 생성·검수 / 나이트=무인 회차·발행 */
+  function whoOf(provider) {
+    var p = String(provider || "");
+    if (p === "nighthawk") return "나이트";
+    if (p === "handoff") return "피클";
+    if (p === "pdf" || p === "image") return "캡틴";
+    return "캡틴";
+  }
+  function whoBadge(actor, stage, engine) {
+    var chain = stage === "발행" ? "두뇌→필터→발행" : (stage === "필터" ? "두뇌→필터" : "두뇌");
+    return "[" + actor + "] " + chain + (engine ? " · " + engine : "");
+  }
+
   /* ── 작업 로그 ── */
   function logRun(run, view, phase, kind, msg, meta, status) {
     var e = { t: Date.now(), phase: phase, kind: kind, msg: msg, meta: meta || "", status: status || "" };
+    // 로그 한 줄마다 주체 배지 — 1~2단계(이해·계획)와 3~5단계(실행·관찰·검증) 모두 캡틴, 6단계 복구는 캡틴
+    e.who = "캡틴"; e.badge = whoBadge("캡틴", phase >= 5 ? "필터" : "두뇌", String(meta || "").slice(0, 40));
     run.log.push(e);
     if (view && view.log) view.log(e);
     return e;
@@ -1329,7 +1347,10 @@
     view.progress(92);
     var body = [];
     run.results.forEach(function (r) {
-      body.push("## " + r.title);
+      var actor = whoOf(r.engine && r.engine.provider);
+      var stage = /검수|보완/.test(String(r.title || "")) ? "필터" : "발행";
+      var eng = (r.engine && (r.engine.model || r.engine.provider)) || "";
+      body.push("## " + r.title + "  " + whoBadge(actor, stage, eng));
       body.push("");
       body.push(maskText(r.text).text);
       body.push("");
@@ -1356,6 +1377,7 @@
       skipped: plan.steps.filter(function (s) { return s.skipped; }).length,
       reflection: plan.steps.filter(function (s) { return s.reflect; }).length,
       engines: uniq.map(engineName),
+      badge: whoBadge("캡틴", "발행", uniq.map(engineName).join("+") || "무료 엔진"),
       score: avg,
       repairs: run.repairs,
       secBlocked: run.secBlocked || 0,
