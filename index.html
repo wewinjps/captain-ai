@@ -3012,20 +3012,28 @@ window.__CFG__ = {"version":"5.6.0","presets":[{"id":"free","emoji":"🛡️","l
     const maxTok = Math.max(200, Math.min(4000, +ask.max_tokens || 1400));
     try{
       if(p === "gemini"){
-        const body = {contents:[{role:"user", parts:[{text: msgs.map(m=>m.content).join("\n\n")}]}],
-          generationConfig:{temperature:0.5, maxOutputTokens:maxTok}};
-        if(ask.system) body.systemInstruction = {parts:[{text:String(ask.system)}]};
-        const r = await ensFetch("https://generativelanguage.googleapis.com/v1beta/models/" + encodeURIComponent(ask.model) +
-          ":generateContent?key=" + encodeURIComponent(key),
-          {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify(body)}, waitMs);
+        /* Gemini 3.x 는 '생각' 토큰을 먼저 써서 본문이 비어 나올 수 있다(2026-12-13 실측).
+           thinkingBudget 0 으로 본문을 먼저 받고, 그 옵션을 거부하는 모델은 빼고 한 번 더. */
+        const mk = (think)=>({contents:[{role:"user", parts:[{text: msgs.map(m=>m.content).join("\n\n")}]}],
+          generationConfig: think ? {temperature:0.5, maxOutputTokens:Math.max(maxTok,1200), thinkingConfig:{thinkingBudget:0}}
+                                  : {temperature:0.5, maxOutputTokens:Math.max(maxTok,1200)},
+          ...(ask.system ? {systemInstruction:{parts:[{text:String(ask.system)}]}} : {})});
+        const url = "https://generativelanguage.googleapis.com/v1beta/models/" + encodeURIComponent(ask.model) +
+          ":generateContent?key=" + encodeURIComponent(key);
+        let r = await ensFetch(url, {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify(mk(true))}, waitMs);
+        if(r.status === 400){
+          r = await ensFetch(url, {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify(mk(false))}, waitMs);
+        }
         if(r.status === 200){
           const j = await r.json();
           const cand = (j.candidates || [])[0] || {};
           const parts = ((cand.content || {}).parts) || [];
           const txt = parts.map(x=>(x && typeof x.text === "string") ? x.text : "").join("").trim();
           if(txt){ out.ok = true; out.text = txt; out.ms = now() - t0; return out; }
+          out.detail = "빈 응답(생각 토큰 소모)";
+        }else{
+          out.status = r.status; out.detail = "HTTP " + r.status;
         }
-        out.status = r.status; out.detail = "HTTP " + r.status;
       }else{
         const headers = {"Content-Type":"application/json"};
         if(p !== "pollinations") headers["Authorization"] = "Bearer " + key;
@@ -7445,7 +7453,7 @@ function sha256(ascii) {
   });
 </script>
 <script src="icon-install.js?v=20261212c" defer></script>
-<script src="agent.js?v=20261213v1" defer></script>
+<script src="agent.js?v=20261213v2" defer></script>
 <script>
 /* 2026-12-12 — 나이트호크 공장 엔진 상태를 읽어 캡틴 AI가 같은 무료 엔진 순서로 돌게 한다.
    키는 이 파일에 없다(0건). 연결 상태만 읽고, 실패하면 조용히 기본 체인으로 돈다. */
