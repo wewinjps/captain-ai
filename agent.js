@@ -406,13 +406,24 @@
     return l[p] || extra[p] || p || "엔진";
   }
 
+  /* 엔진 쿨다운 — 402(한도)·429(한도)·401/403(키)으로 막힌 엔진은 90초간 다시 부르지 않는다.
+     키가 하나도 없을 때 무키 백업만으로 4단계를 도는 동안 같은 오류를 수십 번 반복하는 것을 막는다. */
+  var COOL = {};
+  function coolDown(p) { COOL[p] = Date.now() + 90000; }
+  function cooling(p) { return COOL[p] && COOL[p] > Date.now(); }
+  function coolingMsg() {
+    var left = 999;
+    Object.keys(COOL).forEach(function (k) { if (COOL[k] > Date.now()) left = Math.min(left, Math.ceil((COOL[k] - Date.now()) / 1000)); });
+    return "무료 엔진이 한도(429)·권한(401/402)으로 막혀 잠시 쉬는 중입니다" + (left < 999 ? " — 약 " + left + "초 뒤 다시 되거나, 왼쪽 ☰ > 설정에서 Gemini 무료 키 하나를 넣으면 바로 돕니다" : "") + ".";
+  }
+
   async function aiCall(opts, ctx) {
     var b = bridge();
     if (!b || typeof b.ask !== "function") {
       throw fail("no_bridge", "앱 엔진 연결을 찾지 못했어요. 페이지를 새로고침해 주세요.");
     }
-    var provs = (typeof b.available === "function" ? b.available() : []) || [];
-    if (!provs.length) throw fail("no_engine", "쓸 수 있는 무료 엔진이 없어요.");
+    var provs = ((typeof b.available === "function" ? b.available() : []) || []).filter(function (p) { return !cooling(p); });
+    if (!provs.length) throw fail("cooling", coolingMsg());
     var order = provs.slice();
     if (opts.prefer && order.indexOf(opts.prefer) >= 0) {
       order = [opts.prefer].concat(order.filter(function (p) { return p !== opts.prefer; }));
@@ -440,7 +451,10 @@
         tries.push({ provider: p, model: list[j], ok: ok, ms: ms, detail: (r && r.detail) || "", status: r && r.status });
         if (ok) return { text: String(r.text).trim(), provider: p, model: (r.model || list[j]), ms: ms, tries: tries };
         lastDetail = (r && (r.detail || (r.status ? "HTTP " + r.status : ""))) || "응답 없음";
-        if (r && (r.status === 401 || r.status === 402 || r.status === 403)) break;   // 키가 거부되면 그 엔진은 건너뛴다
+        if (r && (r.status === 401 || r.status === 402 || r.status === 403 || r.status === 429)) {
+          coolDown(p);
+          break;   // 한도·키 문제면 그 엔진은 건너뛰고 다음 엔진·다음 모델로
+        }
       }
       if (tries.length >= budget) break;
     }
@@ -694,7 +708,7 @@
     run.task = String(task || "").trim();
     run.started = Date.now();
     run.log = []; run.results = []; run.repairs = 0; run.engines = [];
-    run.understanding = null; run.plan = null; run.score = 0; run.stop = false;
+    run.understanding = null; run.plan = null; run.score = 0; run.stop = false; run.halted = "";
     if (!run.task) throw fail("empty", "맡길 일을 먼저 적어 주세요.");
     var t0 = Date.now();
 
@@ -777,6 +791,7 @@
       if (run.stop) throw abortErr();
       view.progress(Math.round(stepBase + stepSpan * (i / plan.steps.length)));
       var rr = await execStep(run, view, plan.steps[i], i, under);
+      if (rr.halted) { run.halted = rr.halted; view.stepState(i, "bad"); break; }
       if (rr.skipped) { view.stepState(i, "skip"); continue; }
       if (rr.out) {
         run.results.push({ title: plan.steps[i].title, text: rr.out.text, score: rr.sc.score, engine: rr.out.engine, hint: rr.hint || "" });
@@ -786,7 +801,7 @@
     }
 
     /* ⑥ 자기 성찰 — 검증에서 남은 구멍이 있으면 스스로 보완 단계를 만들어 최대 2회 더 돈다 */
-    for (var ref = 0; ref < 2; ref++) {
+    for (var ref = 0; ref < 2 && !run.halted; ref++) {
       if (run.stop) throw abortErr();
       var weak = run.results.filter(function (x) { return x.score < GATE_SCORE; });
       var planned = plan.steps.filter(function (s) { return !s.skipped; }).length;
@@ -802,6 +817,7 @@
       view.phase(6);
       logRun(run, view, 6, "repair", "자기 성찰 — " + title, weak.length ? hints.length + "건 미달" : "빠진 단계", "warn");
       var rres = await execStep(run, view, st, plan.steps.length - 1, under);
+      if (rres.halted) { run.halted = rres.halted; view.stepState(plan.steps.length - 1, "bad"); break; }
       if (rres.out) {
         run.results.push({ title: st.title, text: rres.out.text, score: rres.sc.score, engine: rres.out.engine, hint: rres.hint || "" });
         view.stepState(plan.steps.length - 1, "done", rres.sc.score);
@@ -819,6 +835,11 @@
       body.push(maskText(r.text).text);
       body.push("");
     });
+    if (run.halted) {
+      body.push("> ⏸ " + run.halted);
+      body.push("> 지금까지 만든 결과는 위에 그대로 남아 있습니다. 키를 넣은 뒤 다시 실행하면 이어서 완성합니다.");
+      body.push("");
+    }
     if (!body.length) {
       body.push("## 실행 결과가 없습니다");
       body.push("");
@@ -888,6 +909,10 @@
         });
       } catch (e) {
         if (e && e.kind === "aborted") throw e;
+        if (e && e.kind === "cooling") {
+          logRun(run, view, 6, "bad", "엔진이 막혀 이 단계를 멈춥니다 — " + e.message, "", "bad");
+          return { halted: e.message };
+        }
         res = { text: "", verified: false, failmsg: (e && e.message) || "실행 실패", engine: null };
       }
       var ms = Date.now() - t1;
