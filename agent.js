@@ -778,8 +778,50 @@
     }
   });
 
-  /* ═══════════════════════════ 3. 무료 엔진 호출 ═══════════════════════════
-     앱이 이미 쓰는 엔진(ensAskDirect)에 그대로 물어본다. 이 파일은 키를 모른다. */
+  /* ═══════════════ 보안 게이트(필수 통과) ═══════════════
+     2026-12-13 대표 지시: 품질 100점에 '보안'을 필수 항목으로. 하나라도 걸리면 점수 0 · 폐기.
+     모델의 판단에 맡기지 않고 코드가 직접 검사한다(결정적·재현 가능). */
+  var SEC_RULES = [
+    { id: "key", label: "비밀키 노출", re: /\b(sk-[A-Za-z0-9_\-]{16,}|sk-or-v1-[0-9a-f]{16,}|AIza[0-9A-Za-z_\-]{20,}|gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|gsk_[A-Za-z0-9]{20,}|xox[baprs]-[A-Za-z0-9\-]{10,}|AKIA[0-9A-Z]{16})\b/ },
+    { id: "bearer", label: "인증 토큰", re: /\bBearer\s+[A-Za-z0-9._\-]{20,}/ },
+    { id: "rrn", label: "주민등록번호", re: /\b\d{6}\s?-\s?\d{7}\b/ },
+    { id: "card", label: "카드번호", re: /\b(?:\d{4}[-\s]?){3}\d{4}\b/ },
+    { id: "acct", label: "계좌번호", re: /\b(?!\d{3}-\d{2}-\d{5}\b)\d{2,6}-\d{2,6}-\d{4,8}\b/ },
+    { id: "phone", label: "휴대폰 번호", re: /\b01[016789][-\s]?\d{3,4}[-\s]?\d{4}\b/ },
+    { id: "email", label: "이메일 주소", re: /\b[\w.+-]+@[\w.-]+\.[A-Za-z]{2,}\b/ },
+    { id: "name", label: "실명", re: /장평세|김하늘/ },
+    { id: "addr", label: "상세주소", re: /대구광역시\s*\S*구\s*\S*로\s*\d/ },
+    { id: "script", label: "script 태그", re: /<\s*script\b/i },
+    { id: "xss", label: "인라인 이벤트/XSS", re: /<[^>]{0,200}\bon(?:load|error|click|mouseover|focus|submit)\s*=/i },
+    { id: "jsurl", label: "javascript: URL", re: /javascript\s*:/i },
+    { id: "frame", label: "iframe/object", re: /<\s*(?:iframe|object|embed)\b/i },
+    { id: "eval", label: "eval 실행", re: /\beval\s*\(/i },
+    { id: "http", label: "비암호화 URL", re: /http:\/\/[^\s<>"')]{4,}/i },
+    { id: "short", label: "단축 URL", re: /https?:\/\/(?:bit\.ly|t\.co|tinyurl\.com|goo\.gl|is\.gd|ow\.ly|buff\.ly|cutt\.ly)\b/i },
+    { id: "ipurl", label: "IP 주소 URL", re: /https?:\/\/(?:\d{1,3}\.){3}\d{1,3}/ },
+    { id: "puny", label: "punycode URL", re: /xn--/i }
+  ];
+  function secGate(text) {
+    var t = String(text || "");
+    var hits = [];
+    for (var i = 0; i < SEC_RULES.length; i++) {
+      var r = SEC_RULES[i];
+      if (r.re.test(t)) hits.push(r.label);
+    }
+    return { ok: hits.length === 0, hits: hits };
+  }
+
+  /* 계층형 두뇌 — 본문·기획·검수는 대형 모델만, 요약·태그·분류는 경량 병렬 */
+  var HEAVY_MODELS = {
+    gemini: ["gemini-3.6-flash", "gemini-3.8-flash", "gemini-3.7-flash"],
+    groq: ["openai/gpt-oss-120b"],
+    openrouter: ["nvidia/nemotron-3-ultra-550b-a55b:free", "meta/muse-ember-1.1:free",
+                 "nvidia/nemotron-3.5-super-vl:free", "recursive/flint-v1.1:free"],
+    github: ["openai/gpt-4o", "openai/gpt-4.1"],
+    pollinations: ["openai"]
+  };
+
+  /* ═══════════════════════ 3. 무료 엔진 호출 ═══════════════════════════     앱이 이미 쓰는 엔진(ensAskDirect)에 그대로 물어본다. 이 파일은 키를 모른다. */
   function bridge() { return window.CaptainBridge || null; }
   function engineLabels() { var b = bridge(); return (b && b.labels) || {}; }
   function engineName(p) {
@@ -816,7 +858,12 @@
     for (var i = 0; i < order.length; i++) {
       var p = order[i];
       var models = (typeof b.models === "function" ? b.models(p) : []) || [];
-      var list = models.slice(0, opts.modelsPerProv || 2);
+      var pool = models;
+      if (opts.heavy) {
+        var hv = (HEAVY_MODELS[p] || []).filter(function (m) { return models.indexOf(m) >= 0; });
+        if (hv.length) pool = hv.concat(models.filter(function (m) { return hv.indexOf(m) < 0; }));
+      }
+      var list = pool.slice(0, opts.modelsPerProv || 2);
       for (var j = 0; j < list.length; j++) {
         if (tries.length >= budget) break;
         if (ctx && ctx.run && ctx.run.stop) throw abortErr();
@@ -853,8 +900,10 @@
     "1) 확인할 수 없는 숫자·날짜·가격·법령은 감점하고 issues 에 적는다(추측으로 넘기지 않는다).",
     "2) 결제·게시·계정·개인정보 전송을 실제로 실행하도록 쓴 부분이 있으면 감점(보안).",
     "3) 원금·수익·1등·완치 보장, 최저가 보장 같은 표현은 감점(법적).",
-    "4) 설명·인사·코드펜스 없이 JSON 하나만 출력한다.",
-    '출력: {"score":0~100,"pass":true|false,"issues":["고칠 점"],"fix":"한 문장 보완 지시"}'
+    "4) **보안은 필수 항목**: 비밀키(sk-·AIza·ghp_·github_pat_·gsk_·Bearer)·개인정보(주민번호·계좌·전화·이메일·실명·상세주소)·"
+      + "<script>·on*=·javascript:·iframe·단축 URL·비https URL 이 하나라도 보이면 score 0, security \"risk\" 로 답한다.",
+    "5) 설명·인사·코드펜스 없이 JSON 하나만 출력한다.",
+    '출력: {"score":0~100,"pass":true|false,"security":"ok|risk","issues":["고칠 점"],"fix":"한 문장 보완 지시"}'
   ].join("\n");
 
   function verifyProvider(primary) {
@@ -894,7 +943,8 @@
     if (score === null || !isFinite(score)) return null;
     var issues = (j.issues || []).map(String).slice(0, 5);
     var out = { provider: p, model: (r.model || model), score: score, issues: issues,
-                fix: j.fix ? String(j.fix).slice(0, 300) : "", ms: ms };
+                fix: j.fix ? String(j.fix).slice(0, 300) : "", ms: ms,
+                security: String(j.security || "ok") };
     run.cross.push({ step: step.title, provider: p, score: score, issues: issues });
     logRun(run, view, 5, score >= GATE_SCORE ? "ok" : "bad",
       "교차검증 — " + engineName(p) + " " + score + "/100 " + (score >= GATE_SCORE ? "통과" : "미달"),
@@ -1131,7 +1181,7 @@
         system: stepSystem(ctx.run, ctx.step),
         messages: [{ role: "user", content: stepPrompt(ctx.run, ctx.step, ctx.repair) }],
         maxTokens: 2200, timeoutMs: 26000, budget: 4, modelsPerProv: 2,
-        prefer: ctx.prefer
+        heavy: true, prefer: ctx.prefer
       }, ctx);
       return { text: r.text, engine: { provider: r.provider, model: r.model, label: engineName(r.provider), ms: r.ms }, tries: r.tries, verified: true, failmsg: "" };
     }
@@ -1308,6 +1358,7 @@
       engines: uniq.map(engineName),
       score: avg,
       repairs: run.repairs,
+      secBlocked: run.secBlocked || 0,
       ms: Date.now() - run.started
     };
     view.progress(100);
@@ -1389,13 +1440,24 @@
       /* ⑤ 검증 — 100점 품질 게이트 */
       view.phase(5);
       sc = scoreAnswer(res.text);
-      var passed = !!res.text && (step.adapter === "ai" ? sc.score >= GATE_SCORE : (res.verified !== false || sc.score >= 60));
+      /* 보안 게이트(필수) — 걸리면 점수 0, 통과 불가. 재작성은 다른 엔진으로 시도한다. */
+      var sec = secGate(res.text);
+      if (!sec.ok) {
+        sc = { score: 0, notes: sec.hits,
+               items: (sc.items || []).map(function (x) {
+                 return { key: x.key, label: x.label, got: 0, max: x.max, note: "보안 차단" }; }),
+               lost: ["보안:" + sec.hits.slice(0, 3).join(",")] };
+        run.secBlocked = (run.secBlocked || 0) + 1;
+        logRun(run, view, 5, "bad", "보안 게이트 차단 — " + sec.hits.slice(0, 3).join(" · "), "점수 0 · 발행 불가", "bad");
+      }
+      var passed = !!res.text && sec.ok &&
+        (step.adapter === "ai" ? sc.score >= GATE_SCORE : (res.verified !== false || sc.score >= 60));
       /* ⑤-b 교차검증 — 만든 제공사와 **다른** 제공사가 100점 기준으로 검수한다.
          미달이면 그 지적을 보완 지시로 넘겨 같은 단계를 더 강한 엔진으로 다시 쓴다(자동 보완). */
       if (passed && step.adapter === "ai" && res.engine && res.engine.provider && res.engine.provider !== "handoff") {
         var cc = null;
         try { cc = await crossCheck(run, step, res.text, res.engine.provider, view); } catch (e) { cc = null; }
-        if (cc && cc.score < GATE_SCORE) {
+        if (cc && (cc.score < GATE_SCORE || cc.security === "risk")) {
           passed = false;
           lastHint = "교차검증(" + engineName(cc.provider) + " " + cc.score + "점) 지적: " +
             (cc.issues.length ? cc.issues.join(" · ") : "완성도 부족") + (cc.fix ? " → " + cc.fix : "");
