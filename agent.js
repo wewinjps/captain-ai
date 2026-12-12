@@ -1088,17 +1088,20 @@
     var b = bridge();
     if (!b || typeof b.ask !== "function") return null;
     var brains = moaBrains(limit || 3);
-    if (brains.length < 2) return null;                  // 두뇌가 2개 미만이면 단일 경로(허수 앙상블 금지)
+    if (brains.length < 2) { console.log("[moa] brains<2", brains.length); return null; }   // 두뇌가 2개 미만이면 단일 경로(허수 앙상블 금지)
     if (ctx && ctx.run && ctx.run.stop) throw abortErr();
     var t0 = Date.now();
     var stageMs = {};
     var tries = [];
+    // 초안 요청 본문 — 호출측이 messages 를 주지 않으면 prompt 로 만든다(2026-12-13 수정).
+    var msgs = (opts.messages && opts.messages.length) ? opts.messages
+      : [{ role: "user", content: String(opts.prompt || "") }];
     // ── ① 다중 두뇌 동시 사고 ──
     var d0 = Date.now();
     var drafts = (await Promise.all(brains.map(function (br) {
       var s = Date.now();
       return b.ask({ id: "moa-" + br.provider, provider: br.provider, model: br.model, system: opts.system,
-                     messages: opts.messages, max_tokens: opts.maxTokens || 2400, timeout_ms: 45000 })
+                     messages: msgs, max_tokens: opts.maxTokens || 2400, timeout_ms: 45000 })
         .then(function (r) {
           var ok = !!(r && r.ok && moaDraftOk(r.text, { appManage: ctx && ctx.run && ctx.run.appManage }));
           tries.push({ provider: br.provider, model: (r && r.model) || br.model, ok: ok, ms: Date.now() - s, detail: (r && r.detail) || "" });
@@ -1110,7 +1113,7 @@
         });
     }))).filter(function (d) { return d.ok; });
     stageMs.draft = Date.now() - d0;
-    if (!drafts.length) return null;                      // 두뇌가 모두 실패 → 단일 경로로
+    if (!drafts.length) { console.log("[moa] drafts=0", JSON.stringify(tries)); return null; }   // 두뇌가 모두 실패 → 단일 경로로
     // 융합 후보 — 초안을 쓰지 않은 제공사 우선, 그다음 다른 모델
     var usedProv = {}, usedKey = {};
     drafts.forEach(function (d) { usedProv[d.provider] = 1; usedKey[d.provider + "|" + d.model] = 1; });
@@ -1158,7 +1161,7 @@
       if (verify.score !== null && verify.score >= GATE_SCORE) break;
     }
     stageMs.verify = v0;
-    if (!fusedBy || !fusedText) return null;
+    if (!fusedBy || !fusedText) { console.log("[moa] fused=null", JSON.stringify(tries)); return null; }
     var secFinal = secGate(fusedText, { appManage: ctx && ctx.run && ctx.run.appManage });
     var passed = secFinal.ok && (!verify || verify.score === null || (verify.score >= GATE_SCORE && verify.security !== "risk"));
     return {
@@ -1871,9 +1874,10 @@
     { n: 5, key: "verify", label: "검증" },
     { n: 6, key: "repair", label: "복구" }
   ];
+  /* 예시는 상업 산출물 기준(TOP50)으로만 — 개인 생활 소재를 예시로 권하지 않는다(2026-12-13). */
   var EXAMPLES = [
-    "그린마트 12월 떡 소포장 POP 문구 5종 만들고 PDF 보고서로 저장",
-    "진주면사무소국시집 블로그 글 1편 초안 쓰고 확인 필요한 값을 표시",
+    "세계 TOP50 주제로 전자책 1종 기획(목차·차별점·판매 문안)하고 PDF 보고서로 저장",
+    "TOP50 테마 중 하나로 블로그 글 1편 초안 쓰고 확인 필요한 값을 표시",
     "이번 주 할 일을 정리해서 오늘·내일 실행 순서로 나눠 줘"
   ];
 
@@ -1941,7 +1945,7 @@
       refs.input.id = "agInput";
       refs.input.rows = 3;
       refs.input.maxLength = 1200;
-      refs.input.setAttribute("placeholder", "예) 그린마트 12월 떡 소포장 POP 문구 5종 만들고, 위험 표현까지 검수해줘");
+      refs.input.setAttribute("placeholder", "예) 세계 TOP50 주제로 전자책 1종 기획하고 판매 문안까지 만들어줘");
       task.appendChild(refs.input);
       var chips = el("div", "ag-chips");
       EXAMPLES.forEach(function (ex) {
