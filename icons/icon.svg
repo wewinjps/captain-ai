@@ -1,0 +1,74 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512"><defs>
+<clipPath id="clip"><rect width="512" height="512" rx="116"/></clipPath>
+<linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+  <stop offset="0" stop-color="#050F23"/><stop offset="0.55" stop-color="#0A2043"/><stop offset="1" stop-color="#123A73"/>
+</linearGradient>
+<radialGradient id="glow" cx="0.26" cy="0.18" r="0.95">
+  <stop offset="0" stop-color="#1E7BFF" stop-opacity="0.45"/>
+  <stop offset="0.5" stop-color="#1E7BFF" stop-opacity="0.10"/>
+  <stop offset="1" stop-color="#1E7BFF" stop-opacity="0"/>
+</radialGradient>
+<radialGradient id="v0" cx="0.18" cy="0.12" r="0.95"><stop offset="0" stop-color="#0A1C36" stop-opacity="0.55"/><stop offset="0.6" stop-color="#0A1C36" stop-opacity="0.193"/><stop offset="1" stop-color="#0A1C36" stop-opacity="0"/></radialGradient><radialGradient id="v1" cx="1.0" cy="1.0" r="0.95"><stop offset="0" stop-color="#02070E" stop-opacity="0.6"/><stop offset="0.6" stop-color="#02070E" stop-opacity="0.210"/><stop offset="1" stop-color="#02070E" stop-opacity="0"/></radialGradient>
+<linearGradient id="gold" x1="0.05" y1="0" x2="0.95" y2="1">
+  <stop offset="0" stop-color="#FFF7DC"/><stop offset="0.15" stop-color="#FFE096"/>
+  <stop offset="0.36" stop-color="#F2B646"/><stop offset="0.55" stop-color="#B87A1B"/>
+  <stop offset="0.74" stop-color="#FFD777"/><stop offset="0.9" stop-color="#BE8820"/>
+  <stop offset="1" stop-color="#8A5A0F"/>
+</linearGradient>
+<linearGradient id="goldL" x1="0" y1="0" x2="0.45" y2="1">
+  <stop offset="0" stop-color="#FFFDF4"/><stop offset="0.42" stop-color="#FFE7AA"/>
+  <stop offset="1" stop-color="#E7A738"/>
+</linearGradient>
+<linearGradient id="rim" x1="0" y1="0" x2="0" y2="1">
+  <stop offset="0" stop-color="#FFFFFF" stop-opacity="0.40"/>
+  <stop offset="0.42" stop-color="#FFFFFF" stop-opacity="0.05"/>
+  <stop offset="1" stop-color="#000000" stop-opacity="0.32"/>
+</linearGradient>
+<linearGradient id="sheen" x1="0.1" y1="0" x2="0.8" y2="1">
+  <stop offset="0" stop-color="#FFFFFF" stop-opacity="0.15"/>
+  <stop offset="0.4" stop-color="#FFFFFF" stop-opacity="0.03"/>
+  <stop offset="0.6" stop-color="#FFFFFF" stop-opacity="0"/>
+</linearGradient>
+<filter id="dropsh" x="-35%" y="-35%" width="170%" height="170%">
+  <feDropShadow dx="0" dy="8" stdDeviation="10" flood-color="#00112E" flood-opacity="0.5"/>
+</filter>
+<filter id="blur" x="-45%" y="-45%" width="190%" height="190%"><feGaussianBlur stdDeviation="16"/></filter>
+<linearGradient id="cg" x1="0" y1="0" x2="1" y2="1">
+  <stop offset="0" stop-color="#0C2C56"/><stop offset="1" stop-color="#051223"/></linearGradient>
+<linearGradient id="cyan" x1="0" y1="0" x2="0.8" y2="1">
+  <stop offset="0" stop-color="#A6F4FF"/><stop offset="0.45" stop-color="#2BC8F2"/>
+  <stop offset="1" stop-color="#08658F"/></linearGradient>
+<linearGradient id="cyanL" x1="0" y1="0" x2="1" y2="1">
+  <stop offset="0" stop-color="#EAFDFF"/><stop offset="1" stop-color="#3FD8FF"/></linearGradient>
+</defs><rect width="512" height="512" rx="116" fill="url(#bg)"/>
+<g clip-path="url(#clip)">
+  <rect width="512" height="512" fill="url(#glow)"/>
+  <rect width="512" height="512" fill="url(#v0)"/><rect width="512" height="512" fill="url(#v1)"/>
+  
+  <rect width="512" height="512" fill="url(#sheen)"/>
+  <rect x="1" y="1" width="510" height="510" rx="115" fill="none" stroke="url(#rim)" stroke-width="2.5"/>
+</g>
+<g filter="url(#blur)" opacity="0.55"><polygon points="256.00,178.00 328.75,220.00 328.75,304.00 256.00,346.00 183.25,304.00 183.25,220.00" fill="#2ED3FF" opacity="0.55"/></g><path d="M154.0 336.0 C157.6 344.4 157.6 344.4 166.0 348.0 C157.6 351.6 157.6 351.6 154.0 360.0 C150.4 351.6 150.4 351.6 142.0 348.0 C150.4 344.4 150.4 344.4 154.0 336.0 Z" fill="#BFF4FF" opacity="0.8"/>
+<g filter="url(#dropsh)" transform="translate(256,256) scale(1.0) translate(-256,-256)">
+
+<path d="M256 84 L386 132 V252 C386 338 324 398 256 428 C188 398 126 338 126 252 V132 Z" fill="url(#gold)"/>
+<path d="M256 84 L386 132 V252 C386 338 324 398 256 428 C188 398 126 338 126 252 V132 Z" fill="none" stroke="#FFF3C8" stroke-opacity="0.5" stroke-width="2"/>
+<g transform="translate(256,266) scale(0.885) translate(-256,-266)">
+  <path d="M256 84 L386 132 V252 C386 338 324 398 256 428 C188 398 126 338 126 252 V132 Z" fill="url(#cg)"/>
+  <path d="M256 84 L386 132 V252 C386 338 324 398 256 428 C188 398 126 338 126 252 V132 Z" fill="none" stroke="url(#goldL)" stroke-width="3" stroke-opacity="0.8"/>
+</g>
+<polygon points="256.00,192.00 313.16,225.00 313.16,291.00 256.00,324.00 198.84,291.00 198.84,225.00" fill="url(#cyan)" stroke="#BFF4FF" stroke-width="2.2" stroke-opacity="0.85"/>
+<polygon points="256.00,219.00 289.77,238.50 289.77,277.50 256.00,297.00 222.23,277.50 222.23,238.50" fill="#061A2E" opacity="0.72"/>
+<path d="M256 224 L288 240 V276 L256 292 L224 276 V240 Z" fill="url(#cyanL)"/>
+<path d="M256 236 L276 246 V270 L256 280 L236 270 V246 Z" fill="#EAFBFF" opacity="0.92"/>
+<g stroke="url(#goldL)" stroke-width="3.4" stroke-linecap="round" opacity="0.9">
+  <path d="M256 194 V214"/><path d="M256 302 V322"/>
+  <path d="M200 258 H216"/><path d="M296 258 H312"/>
+</g>
+<g fill="#FFE9A8">
+  <circle cx="256" cy="188" r="5"/><circle cx="256" cy="328" r="5"/>
+  <circle cx="192" cy="258" r="5"/><circle cx="320" cy="258" r="5"/>
+</g>
+<path d="M366.0 129.0 C371.7 142.3 371.7 142.3 385.0 148.0 C371.7 153.7 371.7 153.7 366.0 167.0 C360.3 153.7 360.3 153.7 347.0 148.0 C360.3 142.3 360.3 142.3 366.0 129.0 Z" fill="#FFF6D6" opacity="0.95"/>
+
+</g></svg>
