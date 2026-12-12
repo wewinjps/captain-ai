@@ -232,6 +232,15 @@ def begin(page, text):
     return False
 
 
+def open_panel(page, timeout=8000):
+    """기본 화면이 에이전트이므로, 이미 열려 있으면 누르지 않는다(누르면 닫힌다)."""
+    if page.locator("#agentPanel.on").count():
+        return True
+    page.click("#agentBtn")
+    page.wait_for_selector("#agentPanel.on", timeout=timeout)
+    return True
+
+
 def wait_out(page, needle, timeout=90):
     for _ in range(int(timeout * 4)):
         try:
@@ -355,8 +364,7 @@ def run_github(page, fails, tag):
         except Exception:
             pass
         page.wait_for_timeout(500)
-    page.click("#agentBtn")
-    page.wait_for_selector("#agentPanel.on", timeout=6000)
+    open_panel(page)
     vis = page.evaluate("() => { const n = document.getElementById('agPatCard'); return n ? n.getBoundingClientRect().height : -1; }")
     if vis > 0:
         fails.append(f"[{tag}] 일반 화면에 GitHub/PAT 카드가 보입니다(h={vis})")
@@ -480,10 +488,20 @@ def mobile(browser, base, fails):
             pass
         page.wait_for_timeout(500)
     ver = page.evaluate("() => window.__CAPTAIN_AGENT__")
-    if ver != "2.0.0":
-        fails.append(f"에이전트 버전이 2.0.0 이 아닙니다: {ver}")
-    page.click("#agentBtn")
+    if ver != "2.1.0":
+        fails.append(f"에이전트 버전이 2.1.0 이 아닙니다: {ver}")
+    # 2026-12-12 — 첫 화면이 곧 에이전트(버튼 클릭 없음) + 💬 일반 대화 보조 전환
     page.wait_for_selector("#agentPanel.on", timeout=6000)
+    if not page.locator("#agentPanel.on").count():
+        fails.append("[390] 첫 화면이 자율 에이전트가 아닙니다")
+        open_panel(page)
+    if not page.locator("#agChat").is_visible():
+        fails.append("[390] 💬 일반 대화 전환 버튼이 보이지 않습니다")
+    page.click("#agChat")
+    page.wait_for_timeout(400)
+    if page.locator("#agentPanel.on").count():
+        fails.append("[390] 일반 대화로 전환되지 않습니다")
+    open_panel(page)
     overflow(page, "390-열림", fails)
     run_pdf(page, fails, "390", "390")
     run_png(page, fails, "390", "390")
@@ -506,8 +524,7 @@ def desktop(browser, base, fails):
         except Exception:
             pass
         page.wait_for_timeout(500)
-    page.click("#agentBtn")
-    page.wait_for_selector("#agentPanel.on", timeout=6000)
+    open_panel(page)
     run_pdf(page, fails, "1280", "1280")
     page.screenshot(path=os.path.join(SHOTS, "1280-v2.png"))
     if errs:
@@ -536,14 +553,18 @@ def live_captain(browser, fails):
         fails.append("배포본 agent.js 에 V2 어댑터(pdf·github.write)가 없습니다")
     if js.text().count("2-V2") == 0:
         fails.append("배포본 agent.js 가 V2 빌드가 아닙니다")
+    if js.text().count("2-V3") == 0:
+        fails.append("배포본 agent.js 가 V2.1(에이전트 기본 화면) 빌드가 아닙니다")
     sw = page.request.get(LIVE + "sw.js")
-    if "5.7.0" not in sw.text():
-        fails.append("배포본 sw.js 캐시 버전이 5.7.0 이 아닙니다")
+    if "5.8.0" not in sw.text():
+        fails.append("배포본 sw.js 캐시 버전이 5.8.0 이 아닙니다")
     ver = page.evaluate("() => window.__CAPTAIN_AGENT__")
-    if ver != "2.0.0":
+    if ver != "2.1.0":
         fails.append(f"배포본 에이전트 버전: {ver}")
-    page.click("#agentBtn")
     page.wait_for_selector("#agentPanel.on", timeout=8000)
+    if not page.locator("#agentPanel.on").count():
+        fails.append("배포본 첫 화면이 자율 에이전트가 아닙니다")
+        open_panel(page)
     run_pdf(page, fails, "live-390", "live-390")
     overflow(page, "live-390", fails)
     page.screenshot(path=os.path.join(SHOTS, "live-390-v2.png"))

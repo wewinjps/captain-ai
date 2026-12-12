@@ -222,9 +222,22 @@ def open_agent(page, fails, url):
     if not page.locator("#agentBtn").count():
         fails.append("상단 🤖 자율 에이전트 버튼이 없습니다")
         return False
-    page.click("#agentBtn")
+    # 2026-12-12 — 기본 화면이 에이전트다. 버튼을 누르지 않아도 열려 있어야 한다.
     page.wait_for_selector("#agentPanel.on", timeout=6000)
+    if not page.locator("#agentPanel.on").count():
+        fails.append("첫 화면이 자율 에이전트가 아닙니다(버튼을 눌러야만 열림)")
+        page.click("#agentBtn")
+        page.wait_for_selector("#agentPanel.on", timeout=6000)
     return page.is_visible("#agInput")
+
+
+def ensure_agent_open(page, timeout=8000):
+    """이미 열려 있으면(기본 화면) 그대로, 닫혀 있으면 🤖 버튼으로 연다."""
+    if page.locator("#agentPanel.on").count():
+        return True
+    page.click("#agentBtn")
+    page.wait_for_selector("#agentPanel.on", timeout=timeout)
+    return True
 
 
 def wait_done(page, timeout=90000):
@@ -361,6 +374,42 @@ def run_mobile(browser, fails, base):
     page.wait_for_timeout(300)
     page.screenshot(path=os.path.join(SHOTS, "390-history.png"))
 
+    # ── 5) 기본 진입 = 에이전트 · 일반 대화 전환/복귀
+    if page.evaluate("() => window.CaptainAgent.screen()") != "agent":
+        fails.append("기본 화면이 에이전트가 아닙니다")
+    if not page.locator("#agChat").is_visible():
+        fails.append("💬 일반 대화 전환 버튼이 보이지 않습니다")
+    page.click("#agChat")
+    page.wait_for_timeout(400)
+    if page.locator("#agentPanel.on").count():
+        fails.append("💬 일반 대화를 눌러도 에이전트 화면이 닫히지 않습니다")
+    if not page.locator("#composer").is_visible():
+        fails.append("일반 대화 화면(입력창)이 보이지 않습니다")
+    page.click("#agentBtn")
+    page.wait_for_selector("#agentPanel.on", timeout=6000)
+    if page.evaluate("() => window.CaptainAgent.screen()") != "agent":
+        fails.append("🤖 버튼으로 에이전트 화면에 돌아오지 못합니다")
+
+    # ── 6) 스마트 분기: 인사는 6단계·게이트 없이 빠른 답변
+    page.evaluate("document.getElementById('agInput').value=''")
+    page.fill("#agInput", "안녕")
+    page.click("#agRun")
+    page.wait_for_selector("#agQuickCard:not([hidden])", timeout=15000)
+    page.wait_for_timeout(600)
+    q = page.inner_text("#agQuickMd")
+    if not q.strip():
+        fails.append("인사에 빠른 답변이 나오지 않았습니다")
+    if page.locator("#agGate.on").count():
+        fails.append("인사인데 승인 게이트가 떴습니다")
+    if "6단계로" in page.inner_text("#agQuickCard") and not q.strip():
+        fails.append("빠른 답변 카드가 비었습니다")
+    if page.evaluate("() => window.CaptainAgent.light('그린마트 POP 문구 5종 만들어줘')"):
+        fails.append("일 요청을 인사(빠른 답변)로 잘못 분류했습니다")
+    if not page.evaluate("() => window.CaptainAgent.light('고마워')"):
+        fails.append("인사를 빠른 답변으로 분류하지 못했습니다")
+    page.screenshot(path=os.path.join(SHOTS, "390-quick.png"))
+    check_overflow(page, "390-빠른답변", fails)
+
     # 비밀 저장 점검
     ls = page.evaluate("() => Object.keys(localStorage).filter(k => k.indexOf('mas.agent') === 0)")
     if any("key" in k.lower() or "pat" in k.lower() for k in ls):
@@ -389,8 +438,7 @@ def run_gemini_path(browser, fails):
     av = page.evaluate("() => (window.CaptainBridge && window.CaptainBridge.available()) || []")
     if av != ["gemini"]:
         fails.append("키가 있을 때 Gemini 가 1순위가 아닙니다: %s" % av)
-    page.click("#agentBtn")
-    page.wait_for_selector("#agentPanel.on", timeout=6000)
+    ensure_agent_open(page)
     page.fill("#agInput", "그린마트 POP 문구 만들기")
     page.click("#agRun")
     wait_done(page)

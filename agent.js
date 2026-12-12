@@ -1,4 +1,6 @@
-/*! 캡틴 AI · 자율 에이전트 v1.0 (2026-12-12)
+/*! 캡틴 AI · 자율 에이전트 2.1 (2026-12-12) — 2-V3 기본 화면
+ *  · 이 앱을 열면 곧바로 이 화면이 기본으로 뜬다(버튼 클릭 없음). 일반 대화는 상단 '💬 일반 대화'로 전환한다.
+ *  · 인사·짧은 질문은 6단계를 돌리지 않고 한 번에 짧게 답한다(빠른 답변).
  *  6단계 루프 — 이해 → 계획 → 실행 → 관찰 → 검증 → 복구
  *  · 비용 0원: 앱이 이미 쓰는 무료 엔진(Gemini·Groq·OpenRouter·무키 백업)만 호출한다.
  *  · 키 평문 저장·노출 0건: 이 파일은 키를 읽지도 쓰지도 않는다. 엔진 호출은 앱 본체에 맡긴다.
@@ -9,11 +11,13 @@
 (function () {
   "use strict";
   if (window.__CAPTAIN_AGENT__) return;
-  window.__CAPTAIN_AGENT__ = "2.0.0";
+  window.__CAPTAIN_AGENT__ = "2.1.0";
 
-  var VERSION = "2.0";
+  var VERSION = "2.1";
   var NS = "mas.agent.";
-  var K = { prefs: NS + "prefs", last: NS + "last", hooks: NS + "hooks", hist: NS + "hist" };
+  var K = { prefs: NS + "prefs", last: NS + "last", hooks: NS + "hooks", hist: NS + "hist", screen: NS + "screen" };
+  var RUN_LABEL = "바로 실행";      // 인사는 바로 답하고, 작업은 6단계로 — 버튼 하나로 둘 다
+  var SCREEN = "agent";             // 이번 세션에서 고른 화면(기본은 에이전트)
   var GATE_SCORE = 78;          // 품질 게이트 통과 기준(100점)
   var MAX_REPAIR = 3;           // 단계별 재시도 상한
   var MAX_STEPS = 5;
@@ -1294,6 +1298,28 @@
     { id: "image", re: /(이미지|카드|포스터|배너|썸네일|png|PNG|짤|인포\s*그래픽|인포그래픽)/ },
     { id: "github.write", re: /(깃허브|github|GitHub|커밋|commit|이슈|issue|저장소|repo)/ }
   ];
+  /* ── 빠른 답변(인사·짧은 질문) 판별 ─────────────────────────────────────
+     일을 시키는 말(만들·정리·검색·PDF…)이 하나도 없고 아주 짧으면 6단계를 돌리지 않는다.
+     일이 섞여 있으면 조금 길어도 6단계로 보낸다 — 일을 인사로 흘리지 않는 쪽이 안전하다. */
+  var WORK_WORDS = /(만들|만들어|작성|써\s*줘|써줘|정리|검색|찾아|조사|보고서|보고|PDF|PNG|이미지|카드|포스터|깃허브|GitHub|나이트호크|계획|분석|비교|계산|번역|요약|출품|공모전|지원|신청|메일|발송|예약|주문|결제|홈페이지|코드|앱|수정|고쳐|업로드|게시|목록|리스트|체크리스트|문구|카피|가격|견적|일정|표로|초안|원고|가사|대본|프롬프트|알려\s*줘|알려줘|추천|진단|점검|검수|번역)/;
+  var GREET_WORDS = /^(안녕|하이|ㅎㅇ|반가|헬로|hello|hi|hey|좋은\s*(아침|점심|저녁)|굿\s*모닝|고마워|고맙|감사|땡큐|thank|ㅋㅋ|ㅎㅎ|수고|누구세요|너\s*누구|너\s*뭐야|정체|뭐야\s*너|테스트|test|넌\s*누구|뭐\s*할\s*수\s*있|기능\s*뭐|사용법)/;
+  function isLight(text) {
+    var t = String(text || "").trim();
+    if (!t) return false;
+    if (t.length > 40) return false;
+    if (WORK_WORDS.test(t)) return false;
+    if (GREET_WORDS.test(t)) return true;
+    return t.length <= 12;   // 일이 아닌 아주 짧은 한마디 — 바로 답한다
+  }
+  var SYS_QUICK = [
+    "너는 '캡틴 AI' 자율 에이전트다. 사용자의 인사·가벼운 질문 한 줄에 바로 답한다.",
+    "규칙:",
+    "1) 인사면 반갑게 한 문장 답하고, 지금 맡길 수 있는 일 3가지를 아주 짧게 예로 붙인다.",
+    "2) 질문이면 결론부터 답한다. 확인하지 못한 값은 '확인 필요'로 남기고 지어내지 않는다.",
+    "3) 3문장을 넘기지 않는다. 표·목록·이모지 남발 금지. 소리로 읽어도 자연스러운 문장으로 쓴다.",
+    "4) 일이 필요한 요청이면 '아래에 적고 [바로 실행]을 누르면 6단계로 끝까지 합니다'를 마지막 한 줄에 붙인다."
+  ].join("\n");
+
   function routeTools(text) {
     var t = String(text || "");
     var out = [];
@@ -1404,11 +1430,16 @@
       close.setAttribute("aria-label", "닫기");
       close.appendChild(svg("M15 5l-7 7 7 7"));
       var tt = el("div", "ag-tt");
-      tt.appendChild(el("b", null, "자율 에이전트"));
-      refs.sub = el("span", null, "6단계 루프 · PDF·PNG·GitHub · 무료 엔진");
+      tt.appendChild(el("b", null, "캡틴 AI"));
+      refs.sub = el("span", null, "자율 에이전트 2.1 · 말하면 6단계로 끝까지 · 0원");
       tt.appendChild(refs.sub);
       var ver = el("span", "ag-ver", "AGENT v" + VERSION);
       top.appendChild(close); top.appendChild(tt); top.appendChild(ver);
+      /* 기본 화면은 에이전트 — 일반 대화는 필요할 때만 이 버튼으로 */
+      refs.chat = el("button", "ag-mode", "💬 일반 대화");
+      refs.chat.type = "button"; refs.chat.id = "agChat";
+      refs.chat.setAttribute("title", "일반 대화 화면으로 바꿉니다 · 상단 🤖 버튼으로 언제든 돌아옵니다");
+      top.appendChild(refs.chat);
       root.appendChild(top);
 
       /* 본문 */
@@ -1436,7 +1467,7 @@
       });
       task.appendChild(chips);
       var actions = el("div", "ag-actions");
-      refs.run = el("button", "btn primary", "6단계로 실행");
+      refs.run = el("button", "btn primary", RUN_LABEL);
       refs.run.type = "button"; refs.run.id = "agRun";
       refs.nh = el("button", "btn ag-nh", "🛰 나이트호크 총괄 점검");
       refs.nh.type = "button"; refs.nh.id = "agNighthawk";
@@ -1447,7 +1478,29 @@
       refs.note = el("div", "ag-note");
       refs.note.id = "agNote"; refs.note.hidden = true;
       task.appendChild(refs.note);
+      var tHint = el("div", "ag-qhint", "👋 인사·짧은 질문은 바로 답하고, 일을 맡기면 6단계로 끝까지 처리합니다.");
+      task.appendChild(tHint);
       body.appendChild(task);
+
+      /* 빠른 답변 — 6단계를 돌리지 않는 인사·짧은 질문 */
+      var quick = el("div", "ag-card ag-quick");
+      quick.id = "agQuickCard"; quick.hidden = true;
+      var qh = el("div", "ag-h");
+      qh.appendChild(el("b", null, "빠른 답변"));
+      refs.quickMeta = el("em", null, "");
+      qh.appendChild(refs.quickMeta);
+      quick.appendChild(qh);
+      refs.quickMd = el("div", "md ag-md");
+      refs.quickMd.id = "agQuickMd";
+      quick.appendChild(refs.quickMd);
+      var qa = el("div", "ag-actions");
+      refs.quickWork = el("button", "btn sm", "6단계로 맡기기");
+      refs.quickWork.type = "button"; refs.quickWork.id = "agQuickWork";
+      refs.quickCopy = el("button", "btn sm", "복사");
+      refs.quickCopy.type = "button"; refs.quickCopy.id = "agQuickCopy";
+      qa.appendChild(refs.quickWork); qa.appendChild(refs.quickCopy);
+      quick.appendChild(qa);
+      body.appendChild(quick);
 
       /* 나이트호크 원격 실행 — 관리자 모드에서만 보이는 PAT 연결(일반 화면에는 CSS로 가림) */
       var pat = el("div", "ag-card ag-adm");
@@ -1512,6 +1565,7 @@
 
       /* 스테퍼 */
       var steps = el("div", "ag-card ag-steps");
+      steps.id = "agStepsCard";
       refs.rail = el("div", "ag-rail");
       refs.dots = [];
       PHASES.forEach(function (p) {
@@ -1668,6 +1722,22 @@
 
       /* 이벤트 */
       close.addEventListener("click", closePanel);
+      refs.chat.addEventListener("click", toChat);
+      refs.quickWork.addEventListener("click", function () {
+        var t = (lastQuickTask || refs.input.value || "").trim();
+        if (!t) { refs.input.focus(); return; }
+        var quickCard = document.getElementById("agQuickCard");
+        if (quickCard) quickCard.hidden = true;
+        var stepCard = document.getElementById("agStepsCard");
+        if (stepCard) stepCard.hidden = false;
+        refs.input.value = t;
+        start();
+      });
+      refs.quickCopy.addEventListener("click", function () {
+        var txt = refs.quickMd ? (refs.quickMd.innerText || "").trim() : "";
+        if (!txt) { toast("복사할 답변이 없습니다"); return; }
+        copyText(txt, "답변을 복사했습니다");
+      });
       refs.run.addEventListener("click", function () { start(); });
       refs.nh.addEventListener("click", function () { start("nighthawk"); });
       refs.stop.addEventListener("click", stopRun);
@@ -1859,6 +1929,8 @@
         refs.input.value = task;
       } else {
         if (!task) { refs.input.focus(); toast("맡길 일을 적어 주세요"); return; }
+        /* 스마트 분기 — 인사·짧은 질문은 6단계 없이 바로 답한다 */
+        if (isLight(task)) { await quickAnswer(task); return; }
       }
       var b = bridge();
       if (!b || typeof b.ask !== "function") {
@@ -1896,12 +1968,68 @@
         }
       } finally {
         running = false;
-        refs.run.disabled = false; refs.run.textContent = "6단계로 실행";
+        refs.run.disabled = false; refs.run.textContent = RUN_LABEL;
         refs.nh.disabled = false;
         refs.stop.hidden = true;
         refs.input.readOnly = false;
         if (pendingGate) settleGate({ action: "reject" });
       }
+    }
+    /* ── 빠른 답변 — 엔진 한 번, 도구·게이트·6단계 없음 ────────────────── */
+    var lastQuickTask = "", lastQuickText = "";
+    async function quickAnswer(task) {
+      var b = bridge();
+      if (!b || typeof b.ask !== "function") {
+        note("지금 페이지에서는 앱 엔진 연결을 찾지 못했어요. 새로고침(Ctrl+Shift+R) 후 다시 시도해 주세요.", true);
+        return;
+      }
+      var card = document.getElementById("agQuickCard");
+      var stepCard = document.getElementById("agStepsCard");
+      var logCard = document.getElementById("agLogCard");
+      running = true;
+      refs.run.disabled = true; refs.run.textContent = "답하는 중…";
+      refs.nh.disabled = true; refs.input.readOnly = true;
+      if (stepCard) stepCard.hidden = true;
+      if (logCard) logCard.hidden = true;
+      var planCard = document.getElementById("agPlanCard");
+      if (planCard) planCard.hidden = true;
+      var outCard = document.getElementById("agOutCard");
+      if (outCard) outCard.hidden = true;
+      if (card) card.hidden = false;
+      refs.quickMeta.textContent = "생각 중…";
+      refs.quickMd.replaceChildren();
+      lastQuickTask = task;
+      var t0 = Date.now();
+      try {
+        var r = await aiCall({
+          system: SYS_QUICK,
+          messages: [{ role: "user", content: task }],
+          maxTokens: 320, budget: 2, modelsPerProv: 2, timeoutMs: 12000
+        }, { run: { stop: false } });
+        lastQuickText = r.text;
+        setQuickText(r.text);
+        refs.quickMeta.textContent = engineName(r.provider) + " · " + dur(Date.now() - t0) + " · 0원";
+      } catch (e) {
+        var msg = "빠르게 답하지 못했습니다 — " + ((e && e.message) || "엔진 응답 없음") + "\n\n아래에 일을 적고 [바로 실행]을 누르면 6단계로 끝까지 처리합니다.";
+        lastQuickText = msg;
+        setQuickText(msg);
+        refs.quickMeta.textContent = "엔진 쉼";
+      } finally {
+        running = false;
+        refs.run.disabled = false; refs.run.textContent = RUN_LABEL;
+        refs.nh.disabled = false; refs.input.readOnly = false;
+      }
+    }
+    function setQuickText(text) {
+      var md = bridge();
+      if (md && typeof md.md === "function") refs.quickMd.innerHTML = md.md(text);
+      else refs.quickMd.textContent = text;
+      try { document.getElementById("agQuickCard").scrollIntoView({ behavior: "smooth", block: "start" }); } catch (e) {}
+    }
+    function toChat() {
+      SCREEN = "chat";
+      try { sessionStorage.setItem(K.screen, "chat"); } catch (e) {}
+      closePanel();
     }
     function stopRun() {
       if (!running) return;
@@ -1919,6 +2047,8 @@
       document.getElementById("agPlanCard").hidden = true;
       document.getElementById("agLogCard").hidden = false;
       document.getElementById("agOutCard").hidden = true;
+      document.getElementById("agQuickCard").hidden = true;
+      document.getElementById("agStepsCard").hidden = false;
       refs.sum.hidden = true;
       refs.outMd.replaceChildren();
       note("", false);
@@ -2419,9 +2549,11 @@
     }
 
     /* 열고 닫기 */
-    function open() {
+    function open(opts) {
       build();
       if (!root.hidden) return;
+      SCREEN = "agent";
+      try { sessionStorage.removeItem(K.screen); } catch (e) {}
       lsSet(NS + "seen", true);
       var b0 = document.getElementById("agentBtn");
       if (b0) b0.classList.remove("ag-new");
@@ -2440,7 +2572,8 @@
       if (noKey && refs.note.hidden) {
         note("지금은 무료 키가 없어 무키 백업(Pollinations)으로만 돌아요. 45초에 1회 한도라 6단계가 중간에 멈출 수 있어요. 왼쪽 ☰ › 설정에서 Gemini 무료 키 하나만 넣으면 훨씬 빨라져요.", true);
       }
-      try { refs.input.focus({ preventScroll: true }); } catch (e) {}
+      /* 자동으로 열렸을 때는 입력창에 포커스를 주지 않는다 — 폰에서 키보드가 먼저 올라오지 않게 */
+      if (!opts || opts.focus !== false) { try { refs.input.focus({ preventScroll: true }); } catch (e) {} }
     }
     function closePanel() {
       if (!root) return;
@@ -2451,17 +2584,23 @@
     }
     function isOpen() { return !!(root && !root.hidden); }
 
-    return { build: build, open: open, close: closePanel, isOpen: isOpen, start: start, refs: refs, _log: log, showReport: showReport, showCard: showCard, printReport: printReport };
+    return { build: build, open: open, close: closePanel, isOpen: isOpen, start: start, refs: refs, _log: log, showReport: showReport, showCard: showCard, printReport: printReport, chat: toChat };
   })();
 
-  /* ═══════════════════════════ 7. 부트 — 상단 버튼에 연결 ═══════════════════════════ */
+  /* ═══════════════════════════ 7. 부트 — 이 앱을 열면 곧바로 에이전트가 기본 화면 ═══════════════════════════ */
   function boot() {
     UI.build();
     var btn = document.getElementById("agentBtn");
     if (btn) {
-      if (!lsGet(NS + "seen", false)) btn.classList.add("ag-new");
+      btn.classList.remove("ag-new");
       btn.addEventListener("click", function () { UI.isOpen() ? UI.close() : UI.open(); });
     }
+    /* 기본 진입 = 자율 에이전트. 이번 세션에서 '💬 일반 대화'를 고를 때만 그 선택을 존중하고,
+       앱을 새로 열면 다시 에이전트가 기본이 된다. */
+    var stayChat = false;
+    try { stayChat = sessionStorage.getItem(K.screen) === "chat"; } catch (e) {}
+    if (stayChat) return;
+    setTimeout(function () { try { if (!UI.isOpen()) UI.open({ focus: false }); } catch (e) {} }, 60);
   }
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot);
   else boot();
@@ -2469,8 +2608,11 @@
   /* 실행 중 참조(중지용) — runAgent 내부 run 객체를 밖에서 멈출 수 있게 */
   window.CaptainAgent = {
     version: VERSION,
-    open: function () { UI.open(); },
+    open: function (opts) { UI.open(opts); },
     close: function () { UI.close(); },
+    chat: function () { UI.chat(); },
+    screen: function () { return UI.isOpen() ? "agent" : "chat"; },
+    light: function (text) { return isLight(text); },
     adapters: Adapters.list,
     run: async function (task) {
       return runAgent(task, {

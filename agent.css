@@ -46,6 +46,25 @@ html[data-theme="dark"]{
   border:1px solid var(--line); border-radius:999px; padding:4px 8px; color:var(--ink-2);
   background:var(--surface-2); white-space:nowrap;
 }
+/* 💬 일반 대화 — 보조 전환 버튼(기본 화면은 에이전트) */
+.ag-mode{
+  flex:0 0 auto; font-size:11.5px; font-weight:700; letter-spacing:-.01em;
+  border:1px solid var(--line); border-radius:999px; padding:6px 10px; color:var(--ink-2);
+  background:var(--surface); white-space:nowrap; line-height:1.2;
+}
+.ag-mode:hover{ border-color:var(--ink-3); color:var(--ink); }
+@media (max-width:430px){
+  .ag-ver{ display:none; }
+  .ag-mode{ font-size:11px; padding:5px 9px; }
+}
+/* 입력창 아래 한 줄 안내 */
+.ag-qhint{
+  margin-top:9px; font-size:11.5px; line-height:1.45; color:var(--ink-3);
+}
+/* 빠른 답변(인사·짧은 질문) 카드 */
+.ag-quick .ag-md{ font-size:14px; line-height:1.65; }
+.ag-quick .ag-md p{ margin:0 0 8px; }
+.ag-quick .ag-md p:last-child{ margin-bottom:0; }
 
 /* ---------- 본문 ---------- */
 .ag-body{
