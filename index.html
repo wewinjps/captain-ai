@@ -4741,6 +4741,17 @@ window.__CFG__ = {"version":"5.6.0","presets":[{"id":"free","emoji":"🛡️","l
     paint(v);
     if(!inp.dataset.bound){
       inp.dataset.bound = "1";
+      const commit = ()=>{
+        // 붙여넣기·자동완성·비밀번호 관리자로 값이 들어오면 input 이벤트가 없을 수 있다.
+        // → change·blur 에서도 저장해 '키를 넣었는데 연결이 안 되는' 일을 없앤다(2026-12-13).
+        const t = inp.value.trim();
+        if(readStr(lsKey, "") === t) return;
+        writeStr(lsKey, t);
+        paint(t);
+        if($("ensNow")) $("ensNow").textContent = ensStatusText();
+      };
+      inp.addEventListener("change", commit);
+      inp.addEventListener("blur", commit);
       inp.addEventListener("input", ()=>{
         const t = inp.value.trim();
         writeStr(lsKey, t);
