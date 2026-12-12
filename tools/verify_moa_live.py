@@ -35,8 +35,8 @@ async def main() -> int:
         page = await browser.new_page(viewport={"width": 1280, "height": 1600})
         await page.add_init_script(
             "try{localStorage.setItem('mas.keys', JSON.stringify([%s]));"
-            "localStorage.setItem('mas.key', JSON.stringify(%s));"
-            "localStorage.setItem('mas.groqKey', JSON.stringify(%s));"
+            "localStorage.setItem('mas.key', %s);"
+            "localStorage.setItem('mas.groqKey', %s);"
             "localStorage.setItem('mas.ensFast', '0');}catch(e){}"
             % (json.dumps(gem), json.dumps(gem), json.dumps(groq)))
         page.on("console", lambda m: print("[console]", m.text[:300]) if m.type in ("log", "error") else None)

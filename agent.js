@@ -1101,7 +1101,7 @@
     var drafts = (await Promise.all(brains.map(function (br) {
       var s = Date.now();
       return b.ask({ id: "moa-" + br.provider, provider: br.provider, model: br.model, system: opts.system,
-                     messages: msgs, max_tokens: opts.maxTokens || 2400, timeout_ms: 45000 })
+                     messages: msgs, max_tokens: opts.maxTokens || 2400, timeout_ms: 75000 })
         .then(function (r) {
           var ok = !!(r && r.ok && moaDraftOk(r.text, { appManage: ctx && ctx.run && ctx.run.appManage }));
           tries.push({ provider: br.provider, model: (r && r.model) || br.model, ok: ok, ms: Date.now() - s, detail: (r && r.detail) || "" });
@@ -1132,7 +1132,7 @@
       try {
         fr = await b.ask({ id: "moa-fuse", provider: eng.provider, model: eng.model, system: SYS_MOA_FUSE,
                            messages: [{ role: "user", content: moaFusePrompt(opts.prompt, drafts, issues) }],
-                           max_tokens: Math.min(3200, (opts.maxTokens || 2400) + 400), timeout_ms: 60000 });
+                           max_tokens: Math.min(3200, (opts.maxTokens || 2400) + 400), timeout_ms: 90000 });
       } catch (e) { fr = null; }
       stageMs["fuse" + (round ? 2 : 1)] = Date.now() - f0;
       tries.push({ provider: eng.provider, model: eng.model, ok: !!(fr && fr.ok), ms: Date.now() - f0, detail: (fr && fr.detail) || "", stage: "fuse" });
