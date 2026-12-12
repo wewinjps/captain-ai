@@ -1113,7 +1113,8 @@
         });
     }))).filter(function (d) { return d.ok; });
     stageMs.draft = Date.now() - d0;
-    if (!drafts.length) { console.log("[moa] drafts=0", JSON.stringify(tries)); return null; }   // 두뇌가 모두 실패 → 단일 경로로
+    // 초안이 2개 미만이면 '앙상블'이라 부르지 않는다 — 단일 경로로(정직한 표기).
+    if (drafts.length < 2) { console.log("[moa] drafts<2", JSON.stringify(tries)); return null; }
     // 융합 후보 — 초안을 쓰지 않은 제공사 우선, 그다음 다른 모델
     var usedProv = {}, usedKey = {};
     drafts.forEach(function (d) { usedProv[d.provider] = 1; usedKey[d.provider + "|" + d.model] = 1; });
