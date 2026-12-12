@@ -410,3 +410,8 @@ body.body-ag .nil-bar{ display:none !important; }
   .agpng-w{ padding:6px; }
 }
 
+
+/* 2026-12-13 실행 주체 배지 — 로그 한 줄마다 [주체] 두뇌→필터→발행 */
+.ag-row .who{display:inline-block;margin-right:6px;padding:1px 6px;border-radius:999px;font-size:10px;font-weight:800;
+  background:rgba(124,224,185,.14);color:#4fae8b;letter-spacing:-.2px;white-space:nowrap}
+.ag-row.bad .who{background:rgba(220,80,80,.12);color:#B4232A}

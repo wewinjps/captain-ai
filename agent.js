@@ -2056,6 +2056,8 @@
       var c = el("div", "c");
       c.appendChild(el("span", "k", e.phase ? String(e.phase) : "·"));
       var m = el("div", "m");
+      // 실행 주체 배지 — 모든 로그 줄에 [캡틴]·[나이트]·[피클] + 단계 표기(2026-12-13)
+      if (e.badge) m.appendChild(el("span", "who", e.badge));
       m.appendChild(document.createTextNode(e.msg));
       if (e.meta) m.appendChild(el("span", "x", e.meta));
       c.appendChild(m);
