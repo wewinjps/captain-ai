@@ -1,6 +1,6 @@
 /* 캡틴 AI 서비스 워커 — 홈화면 설치형(PWA)의 껍데기 캐시.
    규칙: 같은 출처의 화면 파일만 캐시하고, 구글·Groq API 호출은 절대 가로채지 않는다. */
-const CACHE = "captain-ai-5.6.2-a1212e";   // 2026-12-12 · 자율 에이전트(6단계 루프) + agent.css/js
+const CACHE = "captain-ai-5.6.3-a1212f";   // 2026-12-12 · 자율 에이전트(6단계 루프·관제·히스토리) + 대가성·면책 고지
 const SHELL = [
   "./icon-install.js",
   "./agent.js",
