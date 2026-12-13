@@ -766,7 +766,7 @@ window.__CFG__ = {"version":"6.1.9","presets":[{"id":"free","emoji":"🛡️","l
 <link rel="icon" type="image/png" sizes="512x512" href="icons/icon-512.png?v=20261212c">
 <link rel="apple-touch-icon" sizes="180x180" href="icons/apple-touch-icon-180.png?v=20261212c">
 <!-- 자율 에이전트(6단계 루프) 화면 스타일 -->
-<link rel="stylesheet" href="agent.css?v=20261213v5">
+<link rel="stylesheet" href="agent.css?v=20261213v6">
 </head>
 <body>
 
@@ -3002,10 +3002,62 @@ window.__CFG__ = {"version":"6.1.9","presets":[{"id":"free","emoji":"🛡️","l
       e=>{ clearTimeout(timer); throw e; }
     );
   }
+  /* ══ 📎 멀티모달 비전 — 사진·동영상 프레임을 Gemini 무료 키로 실제 분석 ══════
+     에이전트(agent.js)의 첨부 기능만 부른다. 키는 이 함수 밖으로 나가지 않는다(반환·로그 0).
+     · 중국계 모델 0건 · Gemini 전용(inlineData 를 받는 무료 엔진) · 실패는 사유만 돌려준다. */
+  async function ensVision(req){
+    const out = { ok:false, text:"", provider:"gemini", model:"", label:"", detail:"" };
+    const keys = activeKeys().slice();
+    if(!keys.length){ out.detail = "Gemini 키 없음"; return out; }
+    const imgs = (Array.isArray(req && req.images) ? req.images : [])
+      .filter(x=>x && typeof x.data === "string" && x.data.length > 32)
+      .slice(0,4)
+      .map(x=>({inlineData:{mimeType:/^image\//.test(String(x.mimeType||""))?String(x.mimeType):"image/jpeg", data:x.data}}));
+    const text = String((req && req.text) || "").slice(0, 16000);
+    const prompt = String((req && req.prompt) || "이 자료를 분석한다.") + (text.trim() ? "\n\n[자료 본문]\n" + text : "");
+    if(!imgs.length && !text.trim()){ out.detail = "보낼 자료 없음"; return out; }
+    const parts = [{text: prompt}].concat(imgs);
+    const models = (ENS.models.gemini || []).slice(0, 5);
+    const wait = Math.max(8000, Math.min(60000, +((req || {}).timeout_ms) || 45000));
+    const maxTok = Math.max(600, Math.min(2000, +((req || {}).maxTokens) || 1200));
+    for(let ki=0; ki<keys.length; ki++){
+      for(let mi=0; mi<models.length; mi++){
+        const model = models[mi];
+        const url = "https://generativelanguage.googleapis.com/v1beta/models/" + encodeURIComponent(model) +
+          ":generateContent?key=" + encodeURIComponent(keys[ki]);
+        const body = { contents:[{role:"user", parts: parts}],
+          generationConfig:{ temperature:0.4, maxOutputTokens: maxTok } };
+        let r;
+        try{
+          r = await ensFetch(url, {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify(body)}, wait);
+        }catch(e){
+          out.detail = (e && e.name === "AbortError") ? "응답 시간 초과" : "연결 실패";
+          continue;
+        }
+        if(r.status === 200){
+          const j = await r.json().catch(()=>null);
+          const cand = ((j && j.candidates) || [])[0] || {};
+          const txt = (((cand.content || {}).parts) || []).map(x=>(x && typeof x.text === "string") ? x.text : "").join("").trim();
+          if(txt){ out.ok = true; out.text = txt; out.model = model; out.label = "Gemini"; return out; }
+          out.detail = "빈 응답"; continue;
+        }
+        out.status = r.status; out.detail = "HTTP " + r.status;
+        if(r.status === 400 || r.status === 404) continue;   // 이 모델이 이미지를 못 받음 → 다음 모델
+        if(r.status === 401 || r.status === 403) break;      // 키 문제 → 다음 키
+        if(r.status === 429) break;                          // 이 키 한도 → 다음 키
+      }
+    }
+    return out;
+  }
   async function ensAskDirect(ask){
     const p = ask.provider, key = ensKeyOf(p);
     const out = {id:ask.id, provider:p, model:ask.model, ok:false, ms:0, text:"", detail:""};
     if(!key){ out.detail = "키 없음"; return out; }
+    /* 📎 멀티모달 — 사진·동영상 프레임을 inlineData 로 함께 보낸다(Gemini 만). */
+    const askImgs = (p === "gemini" && Array.isArray(ask.images) ? ask.images : [])
+      .filter(x=>x && typeof x.data === "string" && x.data.length > 32)
+      .slice(0,4)
+      .map(x=>({inlineData:{mimeType:/^image\//.test(String(x.mimeType||""))?String(x.mimeType):"image/jpeg", data:x.data}}));
     const t0 = now();
     const waitMs = Math.max(1500, Math.min(60000, +ask.timeout_ms || 22000));
     const msgs = (ask.messages || []).map(m=>({role:m.role === "assistant" ? "assistant" : "user", content:String(m.content||"")})).filter(m=>m.content);
@@ -3015,7 +3067,7 @@ window.__CFG__ = {"version":"6.1.9","presets":[{"id":"free","emoji":"🛡️","l
       if(p === "gemini"){
         /* Gemini 3.x 는 '생각' 토큰을 먼저 써서 본문이 비어 나올 수 있다(2026-12-13 실측).
            thinkingBudget 0 으로 본문을 먼저 받고, 그 옵션을 거부하는 모델은 빼고 한 번 더. */
-        const mk = (think)=>({contents:[{role:"user", parts:[{text: msgs.map(m=>m.content).join("\n\n")}]}],
+        const mk = (think)=>({contents:[{role:"user", parts:[{text: msgs.map(m=>m.content).join("\n\n")}].concat(askImgs)}],
           generationConfig: think ? {temperature:0.5, maxOutputTokens:Math.max(maxTok,1200), thinkingConfig:{thinkingBudget:0}}
                                   : {temperature:0.5, maxOutputTokens:Math.max(maxTok,1200)},
           ...(ask.system ? {systemInstruction:{parts:[{text:String(ask.system)}]}} : {})});
@@ -6356,6 +6408,8 @@ window.__CFG__ = {"version":"6.1.9","presets":[{"id":"free","emoji":"🛡️","l
     models: function(p){ return ensModels(p); },
     labels: ENS.label,
     ask: function(ask){ return ensAskDirect(ask); },
+    /* 📎 사진·동영상 프레임·문서 본문 실제 분석(멀티모달) */
+    vision: function(req){ return ensVision(req); },
     /* 무인 자동 폴백 — 앱(agent.js)이 429·5xx·시간초과에서 다른 엔진으로 이어받을 때 쓴다. */
     askAuto: function(ask){ return ensAskAuto(ask); },
     cooling: function(p){ return ensCooling(p); },
@@ -7502,7 +7556,7 @@ function sha256(ascii) {
   });
 </script>
 <script src="icon-install.js?v=20261212c" defer></script>
-<script src="agent.js?v=20261213v14" defer></script>
+<script src="agent.js?v=20261213v15" defer></script>
 <script>
 /* 2026-12-12 — 나이트호크 공장 엔진 상태를 읽어 캡틴 AI가 같은 무료 엔진 순서로 돌게 한다.
    키는 이 파일에 없다(0건). 연결 상태만 읽고, 실패하면 조용히 기본 체인으로 돈다. */
@@ -7597,6 +7651,7 @@ function sha256(ascii) {
 (function () {
   "use strict";
   var LS = "cap.nh.unlock.v1", QK = "cap.nh.queue.v1";
+  var RCACHE = {};   /* 공개 JSON 메모리 캐시 — 잠금을 다시 열어도 다시 받지 않는다 */
   var SALT = "ccv2.captain.7c1f9a4e5b8d2036";
   var HASH_PBK = "e7525643f14bdb83684383e0cd375e46f03132446c9c65fcf8004dc0d9eb997c";
   var HASH_JS = "9b921ff4f1eae0cec33ac4fab60390b51561f026d942627d0a2f67a456422355";
@@ -7758,6 +7813,44 @@ function sha256(ascii) {
     var affMsg2 = el("div", "nhs-err", ""); aff.appendChild(affMsg2);
     wrap.appendChild(aff);
 
+    /* 0-b) 🥒 피클 인계함 — blocked-for-pickle 항목벌 돌파·전달 프롬프트 + 이력 동기화 */
+    var bl = el("div", "nhs-card");
+    var blh = el("h3", null, "🥒 피클 인계함 — 로그인·캡챠·접수만 남은 건");
+    bl.appendChild(blh);
+    var blStat = el("p", "nhs-foot", "불러오는 중…"); bl.appendChild(blStat);
+    var blList = el("div", "nhs-list"); blList.style.marginTop = "8px"; bl.appendChild(blList);
+    var blAll = el("button", "nhs-btn ghost", "전체 프롬프트 복사"); blAll.type = "button";
+    bl.appendChild(blAll);
+    wrap.appendChild(bl);
+
+    /* 0-c) 📮 발행 대기열 — 지금 올리면 되는 카드 */
+    var pd = el("div", "nhs-card");
+    pd.appendChild(el("h3", null, "📮 발행 대기열 — 올리면 바로 끝나는 카드"));
+    var pdStat = el("p", "nhs-foot", "불러오는 중…"); pd.appendChild(pdStat);
+    var pdList = el("div", "nhs-list"); pdList.style.marginTop = "8px"; pd.appendChild(pdList);
+    wrap.appendChild(pd);
+
+    /* 0-d) 🔗 분야 연쇄 · 무인 생산 순서 */
+    var sc = el("div", "nhs-card");
+    sc.appendChild(el("h3", null, "🔗 분야 연쇄 — 이번 회차 생산 순서"));
+    var scList = el("div", "nhs-list"); scList.style.marginTop = "6px"; sc.appendChild(scList);
+    var scFoot = el("p", "nhs-foot", "불러오는 중…"); sc.appendChild(scFoot);
+    wrap.appendChild(sc);
+
+    /* 0-e) 🎟 설문·이벤트 레이더 — 0원·1인 1회 원칙 */
+    var sv = el("div", "nhs-card");
+    sv.appendChild(el("h3", null, "🎟 설문·이벤트 레이더 — 오늘 마감·상금 큰 순"));
+    var svStat = el("p", "nhs-foot", "불러오는 중…"); sv.appendChild(svStat);
+    var svList = el("div", "nhs-list"); svList.style.marginTop = "6px"; sv.appendChild(svList);
+    wrap.appendChild(sv);
+
+    /* 0-f) 🗓 일일 보고 — 회차·완료·생산량 */
+    var rp = el("div", "nhs-card");
+    rp.appendChild(el("h3", null, "🗓 일일 보고 — 회차·완료·생산"));
+    var rpList = el("div", "nhs-list"); rpList.style.marginTop = "6px"; rp.appendChild(rpList);
+    var rpFoot = el("p", "nhs-foot", "불러오는 중…"); rp.appendChild(rpFoot);
+    wrap.appendChild(rp);
+
     /* 1) 현황 — 공개 JSON 만 읽는다(키·개인정보 없음) */
     var st = el("div", "nhs-card");
     st.appendChild(el("h3", null, "🛰 지금 나이트호크"));
@@ -7873,6 +7966,195 @@ function sha256(ascii) {
 
     paintQueue();
     loadStats();
+    loadHandoff();
+    loadPending();
+    loadChain();
+    loadSurvey();
+    loadReports();
+
+    /* ── 공용 로더 — 같은 세션에서는 한 번만 받는다(용량 큰 파일 대비) ── */
+    function getJSON(name, force) {
+      if (!force && RCACHE[name]) return Promise.resolve(RCACHE[name]);
+      return fetch(BASE + name + "?t=" + Date.now(), { cache: "no-store" })
+        .then(function (r) { return r.ok ? r.json() : null; })
+        .then(function (d) { if (d) RCACHE[name] = d; return d; })
+        .catch(function () { return null; });
+    }
+    function copyText(s) {
+      try {
+        if (navigator.clipboard && window.isSecureContext) {
+          navigator.clipboard.writeText(s).then(function () { toastN("복사했습니다"); }, function () { fallbackCopy(s); });
+          return;
+        }
+      } catch (e) {}
+      fallbackCopy(s);
+    }
+    function fallbackCopy(s) {
+      try {
+        var ta = document.createElement("textarea"); ta.value = s; ta.style.position = "fixed"; ta.style.opacity = "0";
+        document.body.appendChild(ta); ta.select(); document.execCommand("copy"); document.body.removeChild(ta);
+        toastN("복사했습니다");
+      } catch (e) { toastN("복사가 막혔습니다 — 아래 프롬프 에어를 길게 눌러 복사하세요"); }
+    }
+    function toastN(msg) {
+      var t = document.getElementById("toast");
+      if (t) { t.textContent = msg; t.classList.add("on"); setTimeout(function () { t.classList.remove("on"); }, 1800); }
+    }
+
+    /* ── 피클 인계 이력 — 이 기기 저장. 원형 JSON(상태·대기시간)과 합쳐서 보여 준다 ── */
+    var HK = "cap.nh.handoff.v1";
+    function histAll() { var h = readLS(HK, {}); return (h && typeof h === "object") ? h : {}; }
+    function histSet(id, v) {
+      var h = histAll(), ks;
+      h[id] = v;
+      ks = Object.keys(h);
+      if (ks.length > 120) { ks.sort(function (a, b) { return String((h[a] || {}).at || "").localeCompare(String((h[b] || {}).at || "")); }); ks.slice(0, ks.length - 120).forEach(function (k) { delete h[k]; }); }
+      writeLS(HK, h);
+    }
+    function ago(iso) {
+      var t = Date.parse(iso || "");
+      if (!t) return "";
+      var m = Math.max(0, Math.round((Date.now() - t) / 60000));
+      return m < 1 ? "방금" : m < 60 ? m + "분 전" : m < 1440 ? Math.round(m / 60) + "시간 전" : Math.round(m / 1440) + "일 전";
+    }
+    function handoffPrompt(it) {
+      return "[피클 인계] " + (it.title || "") + "\n" +
+        "· 플랫폼: " + (it.platform || "확인 필요") + "\n" +
+        (it.url ? "· 링크: " + it.url + "\n" : "") +
+        "· 막힌 이유: " + (it.reason || "확인 필요") + "\n" +
+        "· 지금 상태: " + (it.status || "대기") + (it.waited_min != null ? " · " + it.waited_min + "분 대기" : "") + "\n" +
+        "· 부탁: 로그인·캡챠·본인인증은 내가 처리하고, 접수·게시까지 끝낸 뒤 한 일·막힌 곳·다음 필요사항 3줄로 보고해줘. 조건 0원·전화 금지·권리는 대표 유지.";
+    }
+    function runInAgent(prompt) {
+      close();
+      var input = document.getElementById("agInput");
+      var runBtn = document.getElementById("agRun");
+      if (input && runBtn) {
+        input.value = prompt;
+        try { input.dispatchEvent(new Event("input", { bubbles: true })); } catch (e) {}
+        setTimeout(function () { runBtn.click(); }, 120);
+      } else if (window.CaptainAgent && typeof window.CaptainAgent.run === "function") {
+        window.CaptainAgent.run(prompt);
+      }
+    }
+    function rowBtn(label, cls, fn) { var b = el("button", cls || null, label); b.type = "button"; b.addEventListener("click", fn); return b; }
+
+    /* 0-b) 🥒 피클 인계함 */
+    function loadHandoff() {
+      getJSON("blocked-for-pickle.json").then(function (d) {
+        blList.replaceChildren();
+        if (!d || !Array.isArray(d.items)) { blStat.textContent = "인계함을 읽지 못했습니다(다음 회차에 다시)."; return; }
+        var items = d.items.slice();
+        var hist = histAll();
+        blStat.textContent = "막힌 건 " + items.length + "건 · 기기 이력 " + Object.keys(hist).length + "건 · 갱신 " + String(d.updated_at || "").replace("T", " ").slice(0, 16);
+        if (!items.length) { blList.appendChild(el("div", "nhs-foot", "지금은 피클에게 넘길 건이 없습니다.")); return; }
+        items.slice(0, 12).forEach(function (it) {
+          var h = hist[it.id] || {};
+          var row = el("div", "nhs-item");
+          row.appendChild(el("span", "t", esc(it.title || it.id)));
+          var st = h.state === "done" ? "돌파 " + ago(h.at) : h.state === "sent" ? "전달 " + ago(h.at) : (it.status || "대기");
+          row.appendChild(el("span", "st", esc(st)));
+          var meta = el("div", "nhs-foot", esc([it.platform || "", it.score != null ? it.score + "점" : "", it.waited_min != null ? it.waited_min + "분 대기" : "", it.reason || ""].filter(Boolean).join(" · ")));
+          meta.style.padding = "0 4px 4px";
+          var btns = el("div", "nhs-in");
+          btns.style.padding = "0 4px 8px";
+          var prompt = handoffPrompt(it);
+          btns.appendChild(rowBtn("📋 프롬프트 복사", "nhs-btn ghost", function () { copyText(prompt); histSet(it.id, { state: "sent", at: new Date().toISOString() }); loadHandoff(); }));
+          btns.appendChild(rowBtn("▶ 이 기기에서 실행", "nhs-btn", function () { histSet(it.id, { state: "sent", at: new Date().toISOString() }); runInAgent(prompt); }));
+          btns.appendChild(rowBtn("✓ 돌파", "nhs-btn ghost", function () { histSet(it.id, { state: "done", at: new Date().toISOString() }); loadHandoff(); }));
+          if (it.url) {
+            var a = el("a", "nhs-btn ghost", "사이트 열기"); a.href = it.url; a.target = "_blank"; a.rel = "noopener"; a.style.textDecoration = "none";
+            btns.appendChild(a);
+          }
+          blList.appendChild(row);
+          blList.appendChild(meta);
+          blList.appendChild(btns);
+        });
+        blAll.onclick = function () {
+          var all = items.map(handoffPrompt).join("\n\n");
+          copyText(all);
+          items.forEach(function (it) { histSet(it.id, { state: "sent", at: new Date().toISOString() }); });
+          loadHandoff();
+        };
+      });
+    }
+
+    /* 0-c) 📮 발행 대기열 */
+    function loadPending() {
+      getJSON("pending-publish.json").then(function (d) {
+        pdList.replaceChildren();
+        if (!d || !Array.isArray(d.items)) { pdStat.textContent = "대기열을 읽지 못했습니다."; return; }
+        pdStat.textContent = "전체 " + (d.count || d.items.length) + "건 · 대기 " + (d.pending != null ? d.pending : "—") + " · 오늘 끝남 " + (d.done || 0) + " · 이번 회차 접수 " + (d.new_this_run || 0);
+        var items = d.items.slice().sort(function (a, b) { return (b.urgent ? 1 : 0) - (a.urgent ? 1 : 0) || (b.priority || 0) - (a.priority || 0); }).slice(0, 8);
+        if (!items.length) { pdList.appendChild(el("div", "nhs-foot", "대기 중인 카드가 없습니다.")); return; }
+        items.forEach(function (it) {
+          var row = el("div", "nhs-item");
+          row.appendChild(el("span", "t", esc((it.urgent ? "🔴 " : "") + (it.title || it.id))));
+          row.appendChild(el("span", "st", esc(it.platform || it.status || "")));
+          var meta = el("div", "nhs-foot", esc([it.bundle || "", it.actor ? "담당 " + it.actor : "", it.urgent ? "급함" : "", it.created_at ? ago(it.created_at) : ""].filter(Boolean).join(" · ")));
+          meta.style.padding = "0 4px 4px";
+          var btns = el("div", "nhs-in"); btns.style.padding = "0 4px 8px";
+          var prompt = "[발행 대기] " + (it.title || "") + "\n· 플랫폼: " + (it.platform || "") + "\n· 내용: " + String(it.body || "").slice(0, 1200) + "\n· 부탁: 이 카드를 실제 채널에 올리고 결과 URL과 함께 3줄로 보고해줘. 0원·권리 유지.";
+          btns.appendChild(rowBtn("📋 프롬프트 복사", "nhs-btn ghost", function () { copyText(prompt); }));
+          btns.appendChild(rowBtn("▶ 이 기기에서 실행", "nhs-btn", function () { runInAgent(prompt); }));
+          pdList.appendChild(row); pdList.appendChild(meta); pdList.appendChild(btns);
+        });
+      });
+    }
+
+    /* 0-d) 🔗 분야 연쇄 */
+    function loadChain() {
+      getJSON("sector-chain.json").then(function (d) {
+        scList.replaceChildren();
+        if (!d) { scFoot.textContent = "연쇄 정보를 읽지 못했습니다."; return; }
+        (d.sectors || []).forEach(function (x) {
+          var row = el("div", "nhs-track");
+          row.appendChild(el("span", null, esc((x.order ? x.order + ". " : "") + (x.name || x.key))));
+          row.appendChild(el("span", "nhs-tag" + (x.ok ? "" : " warn"), esc((x.state || "") + " · " + (x.count || 0) + "/" + (x.target || 0))));
+          scList.appendChild(row);
+        });
+        var gaps = Array.isArray(d.gaps) ? d.gaps.length : (d.gaps ? Object.keys(d.gaps).length : 0);
+        var next = d.next || (d.pipeline && d.pipeline.next) || "";
+        scFoot.textContent = "갱신 " + String(d.updated_at || "").replace("T", " ").slice(0, 16) + " · 비어 있는 분야 " + gaps + "곳" + (next ? " · 다음 " + (typeof next === "string" ? next : JSON.stringify(next).slice(0, 60)) : "") + (d.health ? " · 건강도 " + (typeof d.health === "object" ? JSON.stringify(d.health).slice(0, 60) : d.health) : "");
+      });
+    }
+
+    /* 0-e) 🎟 설문·이벤트 레이더 */
+    function loadSurvey() {
+      getJSON("survey-radar-today.json").then(function (d) {
+        svList.replaceChildren();
+        if (!d) { svStat.textContent = "레이더를 읽지 못했습니다."; return; }
+        var s = d.stats || {};
+        svStat.textContent = "열린 이벤트 " + (s.total_open || 0) + " · 로그인 불필요 " + (s.no_login || 0) + " · 오늘 마감 " + (s.due_today || 0) + " · 확정 상금·상품 " + (s.sum_winners ? s.sum_winners.toLocaleString() : 0) + "명";
+        (d.top || []).slice(0, 5).forEach(function (x) {
+          var row = el("div", "nhs-item");
+          row.appendChild(el("span", "t", esc(x.title || "")));
+          row.appendChild(el("span", "st", esc(x.no_login ? "로그인 불필요" : "로그인 필요")));
+          var meta = el("div", "nhs-foot", esc([x.host || "", x.reward || "", x.deadline ? "마감 " + String(x.deadline).slice(5, 16).replace("T", " ") : ""].filter(Boolean).join(" · ")));
+          meta.style.padding = "0 4px 6px";
+          if (x.url) {
+            var a = el("a", "nhs-foot", "열기 ↗"); a.href = x.url; a.target = "_blank"; a.rel = "noopener";
+            a.style.padding = "0 4px 8px"; a.style.display = "inline-block";
+            svList.appendChild(row); svList.appendChild(meta); svList.appendChild(a);
+          } else { svList.appendChild(row); svList.appendChild(meta); }
+        });
+      });
+    }
+
+    /* 0-f) 🗓 일일 보고 */
+    function loadReports() {
+      getJSON("reports-index.json").then(function (d) {
+        rpList.replaceChildren();
+        if (!d || !Array.isArray(d.days)) { rpFoot.textContent = "보고서를 읽지 못했습니다."; return; }
+        d.days.slice(0, 5).forEach(function (x) {
+          var row = el("div", "nhs-track");
+          row.appendChild(el("span", null, esc(x.date || "")));
+          row.appendChild(el("span", "nhs-tag", esc("완료 " + (x.done || 0) + " · 생산 " + (x.produced || 0) + " · 회차 " + (x.runs || 0))));
+          rpList.appendChild(row);
+        });
+        rpFoot.textContent = "갱신 " + String(d.updated_at || "").replace("T", " ").slice(0, 16) + " · " + (d.count || 0) + "일치 보고";
+      });
+    }
 
     function loadStats() {
       fetch(BASE + "runs-status.json?t=" + Date.now(), { cache: "no-store" })
