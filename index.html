@@ -180,8 +180,10 @@ window.__CFG__ = {"version":"6.1.9","presets":[{"id":"free","emoji":"🛡️","l
   .empty .shield{width:42px;height:42px;margin:0 auto 16px;color:var(--ink);opacity:.15}
   .empty .greet{margin:0;font-size:14.5px;color:var(--ink-3);letter-spacing:-.012em;font-weight:500}
 
-  .msg{display:flex;gap:10px;margin:24px 0 0;align-items:flex-start;scroll-margin-top:70px}
-  .msg.user{justify-content:flex-end}
+  .msg{display:flex;gap:10px;margin:22px 0 0;align-items:flex-start;scroll-margin-top:70px}
+  .msg.user{justify-content:flex-end;margin-bottom:0}
+  /* 질문 말풍선 바로 아래줄부터 답변이 붙는다(시선이 끊기지 않게) */
+  .msg.user + .msg{margin-top:8px}
   .bubble{max-width:86%;background:var(--surface-2);color:var(--ink);
     padding:11px 15px;border-radius:18px 18px 4px 18px;white-space:pre-wrap;word-break:break-word;
     font-size:15.5px;line-height:1.6}
@@ -3409,7 +3411,9 @@ window.__CFG__ = {"version":"6.1.9","presets":[{"id":"free","emoji":"🛡️","l
     const el = $("chatScroll"), box = $("chatIn");
     if(!el || !box) return;
     if(state.userScrolledAt && now() - state.userScrolledAt < 1500) return;   // 사용자가 직접 올려 읽는 중
-    const node = box.querySelector('.msg[data-midx="'+idx+'"]');
+    /* 질문 말풍선을 위에 고정 — 답변은 그 바로 아래에서 시작한다(2026-12-13 대표 지시). */
+    let node = box.querySelector('.msg[data-midx="'+(idx-1)+'"]');
+    if(!node || !node.classList.contains("user")) node = box.querySelector('.msg[data-midx="'+idx+'"]');
     if(!node || !node.getBoundingClientRect) return;
     const r = node.getBoundingClientRect(), c = el.getBoundingClientRect();
     const target = el.scrollTop + (r.top - c.top) - 10;
@@ -3458,7 +3462,8 @@ window.__CFG__ = {"version":"6.1.9","presets":[{"id":"free","emoji":"🛡️","l
       el.innerHTML = html;
     };
     // 답변이 길어지면 글이 화면 밖으로 밀리므로, 답변 첫 줄을 위에 고정한 채로 글자가 자라게 한다.
-    const msgNode = el.closest ? el.closest(".msg") : null;
+    let msgNode = el.closest ? el.closest(".msg") : null;
+    if(msgNode && msgNode.previousElementSibling && msgNode.previousElementSibling.classList.contains("user")) msgNode = msgNode.previousElementSibling;
     // 손으로 올려 읽던 중이면 이 답변 동안은 끝까지 스크롤을 잡지 않는다.
     let pinOff = !!(state.userScrolledAt && now() - state.userScrolledAt < 2000);
     const pin = ()=>{
@@ -7595,7 +7600,7 @@ function sha256(ascii) {
   });
 </script>
 <script src="icon-install.js?v=20261212c" defer></script>
-<script src="agent.js?v=20261213v16" defer></script>
+<script src="agent.js?v=20261213v17" defer></script>
 <script>
 /* 2026-12-12 — 나이트호크 공장 엔진 상태를 읽어 캡틴 AI가 같은 무료 엔진 순서로 돌게 한다.
    키는 이 파일에 없다(0건). 연결 상태만 읽고, 실패하면 조용히 기본 체인으로 돈다. */
