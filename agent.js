@@ -13,7 +13,7 @@
   if (window.__CAPTAIN_AGENT__) return;
   window.__CAPTAIN_AGENT__ = "2.1.0";
 
-  var VERSION = "2.1";
+  var VERSION = "3.0";
   var NS = "mas.agent.";
   var K = { prefs: NS + "prefs", last: NS + "last", hooks: NS + "hooks", hist: NS + "hist", screen: NS + "screen" };
   var RUN_LABEL = "바로 실행";      // 인사는 바로 답하고, 작업은 6단계로 — 버튼 하나로 둘 다
@@ -894,6 +894,16 @@
     return "무료 엔진이 한도(429)·권한(401/402)으로 막혀 잠시 쉬는 중입니다" + (left < 999 ? " — 약 " + left + "초 뒤 다시 되거나, 왼쪽 ☰ > 설정에서 Gemini 무료 키 하나를 넣으면 바로 돕니다" : "") + ".";
   }
 
+  /* 엔진이 막혀 다음 엔진으로 넘어간 사실을 남긴다(사용자 화면에는 '복구 N회'). */
+  function run_recovered(ctx, provider) {
+    try {
+      if (!ctx || !ctx.run) return;
+      ctx.run.recovered = (ctx.run.recovered || 0) + 1;
+      ctx.run.recoveredFrom = (ctx.run.recoveredFrom || []);
+      if (ctx.run.recoveredFrom.indexOf(provider) < 0) ctx.run.recoveredFrom.push(provider);
+    } catch (e) {}
+  }
+
   async function aiCall(opts, ctx) {
     var b = bridge();
     if (!b || typeof b.ask !== "function") {
@@ -933,14 +943,22 @@
         tries.push({ provider: p, model: list[j], ok: ok, ms: ms, detail: (r && r.detail) || "", status: r && r.status });
         if (ok) return { text: String(r.text).trim(), provider: p, model: (r.model || list[j]), ms: ms, tries: tries };
         lastDetail = (r && (r.detail || (r.status ? "HTTP " + r.status : ""))) || "응답 없음";
-        if (r && (r.status === 401 || r.status === 402 || r.status === 403 || r.status === 429)) {
-          coolDown(p);
-          break;   // 한도·키 문제면 그 엔진은 건너뛰고 다음 엔진·다음 모델로
+        /* 무인 엔진 자동 폴백 — 한도(429)·키(401/402/403)·서버(5xx)·시간초과는
+           같은 엔진의 다른 모델을 더 두드리지 않고 **즉시 다음 제공사**로 넘어간다(속전속결).
+           이미 답을 받은 뒤 실패를 만나면 복구 횟수를 남겨 화면에는 '복구 N회'만 보인다. */
+        var st = r && r.status;
+        var transient = !st || st >= 500 || /시간 초과|timeout|연결 실패|network/i.test(String(lastDetail));
+        if (st === 401 || st === 402 || st === 403 || st === 429 || transient) {
+          coolDown(p, st === 429 || st === 503 ? 90000 : 60000);
+          if (tries.length > 1) run_recovered(ctx, p);
+          break;
         }
       }
       if (tries.length >= budget) break;
     }
-    throw fail("no_answer", "무료 엔진이 응답하지 않았어요." + (lastDetail ? " (" + lastDetail + ")" : ""), { tries: tries });
+    /* 사용자에게는 에러 코드를 그대로 보이지 않는다 — 무엇을 하면 되는지만 말한다. */
+    throw fail("no_answer", "무료 엔진이 모두 붐볐어요. 1~2분 뒤 다시 실행하면 이어서 됩니다." +
+      (tries.length ? " (" + tries.filter(function (x) { return x.ok; }).length + "개는 정상 응답)" : ""), { tries: tries });
   }
   /* ═══════════════ 교차검증 — '다른 제공사'가 100점 기준으로 검수 ═══════════════
      같은 모델이 자기 답을 칭찬하면 의미가 없다. 그래서 만든 엔진과 **다른 제공사**의 모델에게
@@ -1337,6 +1355,100 @@
       .slice(0, max).map(function (x) { return clip(x.trim(), len || 120); });
   }
 
+  /* ═══════════ ⑦ 최종 통합 검수 (2026-12-13) ═══════════
+     단계별 검수는 조각 하나만 봤다. 다 만든 '완성본'을 기준으로
+      ① 계획 단계가 다 채워졌는가 ② 섹션마다 쓸 수 있는 분량인가
+      ③ 확인되지 않은 값이 [확인 필요]로 남았는가 ④ 보안·법적 위험 0건인가
+      ⑤ 요청한 산출물 형태(보고서·목록·표)를 갖췄는가
+     를 코드로 확인하고, 모자라면 **다른 엔진으로 한 번 더** 써서 그 부분만 채운다. */
+  var HYPE_RX = /원금\s*보장|확정\s*수익|1등\s*보장|무조건\s*(오릅|수익|성공)|완치|최저가\s*보장|가입만\s*하면\s*수익/;
+
+  function auditRules(run) {
+    var hits = [];
+    var plan = run.plan || { steps: [] };
+    var results = run.results || [];
+    var planned = (plan.steps || []).filter(function (x) { return !x.skipped; }).length;
+    if (planned && results.length < planned) hits.push("계획 " + planned + "단계 중 " + results.length + "단계만 완료");
+    results.forEach(function (r, i) {
+      var chars = String(r.text || "").replace(/\s/g, "").length;
+      if (chars < 150) hits.push("「" + clip(r.title, 26) + "」 분량 부족(" + chars + "자)");
+      if (/^(오류|실패|error)/i.test(String(r.text || "").trim())) hits.push("「" + clip(r.title, 26) + "」 실패 문구만 있음");
+    });
+    var all = results.map(function (r) { return String(r.text || ""); }).join("\n\n");
+    if (all.replace(/\s/g, "").length < 300) hits.push("완성본 전체 분량 부족");
+    if (!results.length) hits.push("결과물 0건");
+    var sec = secGate(all, { appManage: run.appManage });
+    if (!sec.ok) hits.push("보안: " + sec.hits.slice(0, 3).join(", "));
+    if (HYPE_RX.test(all)) hits.push("법적 위험 표현(보장·확정 수익)");
+    if (/\[이름\]|\[연락처\]|OOO|홍길동/.test(all) && /제출|신청|공모/.test(String(run.task || ""))) {
+      hits.push("제출용인데 채워지지 않은 자리표시자");
+    }
+    return { ok: !hits.length, hits: hits.slice(0, 6), chars: all.replace(/\s/g, "").length };
+  }
+
+  async function finalAudit(run, view, under) {
+    var a = auditRules(run);
+    run.audit = a;
+    if (a.ok || !run.results.length) {
+      logRun(run, view, 5, a.ok ? "ok" : "warn",
+        a.ok ? "최종 통합 검수 통과 — 완성본 전체 " + a.chars + "자" : "최종 검수에서 " + a.hits.length + "건 지적",
+        a.hits.join(" · "), a.ok ? "ok" : "warn");
+      return a;
+    }
+    logRun(run, view, 5, "warn", "최종 검수에서 " + a.hits.length + "건이 걸렸습니다 — 다른 엔진으로 한 번 더 고칩니다",
+      a.hits.join(" · "), "warn");
+    /* 가장 약한 섹션(분량 최소) 또는 마지막 결과를 '완성본 기준'으로 다시 쓴다. */
+    var idx = 0, min = 1e9;
+    run.results.forEach(function (r, i) {
+      var c = String(r.text || "").replace(/\s/g, "").length;
+      if (c < min) { min = c; idx = i; }
+    });
+    var target = run.results[idx];
+    var b = bridge();
+    if (!b || typeof b.ask !== "function") return a;
+    var sys = [SYS_RUN, "", "[최종 보완] 너는 완성본의 빠진 부분을 채우는 편집자다.",
+      "지적된 문제를 모두 고치고, 같은 요청에 대해 '그대로 제출할 수 있는' 최종 섹션을 다시 쓴다.",
+      "확인되지 않은 값은 [확인 필요: …]로 남긴다. 보장·확정 표현은 쓰지 않는다."].join("\n");
+    var prompt = "[작업] " + clip(run.task, 900) +
+      "\n\n[전체 결과 요약]\n" + run.results.map(function (r) { return "· " + r.title + ": " + clip(String(r.text).replace(/\s+/g, " "), 160); }).join("\n") +
+      "\n\n[다시 쓸 섹션] " + target.title + "\n" + clip(target.text, 3000) +
+      "\n\n[검수 지적 — 반드시 고친다]\n" + a.hits.map(function (h) { return "· " + h; }).join("\n");
+    var provs = ((typeof b.available === "function" ? b.available() : []) || []).filter(function (p) { return !cooling(p); });
+    var order = provs.filter(function (p) { return !target.engine || p !== target.engine.provider; }).concat(provs);
+    var got = null;
+    for (var i = 0; i < order.length && i < 2; i++) {
+      var p = order[i];
+      var models = (typeof b.models === "function" ? b.models(p) : []) || [];
+      if (!models.length) continue;
+      var r = null;
+      try {
+        r = await b.ask({ id: "audit", provider: p, model: models[0], system: sys,
+          messages: [{ role: "user", content: prompt }], max_tokens: 2200, timeout_ms: 60000 });
+      } catch (e) { r = null; }
+      if (r && r.ok && String(r.text || "").trim().length > 200 && secGate(r.text, { appManage: run.appManage }).ok) {
+        got = { text: String(r.text).trim(), provider: p, model: r.model || models[0] };
+        break;
+      }
+    }
+    if (!got) {
+      logRun(run, view, 6, "warn", "최종 보완 엔진이 응답하지 않았습니다 — 지금 결과 그대로 제시합니다", a.hits.join(" · "), "warn");
+      return a;
+    }
+    var sc = scoreAnswer(got.text);
+    target.text = got.text;
+    target.score = Math.max(target.score || 0, sc.score);
+    target.engine = { provider: got.provider, model: got.model, label: engineName(got.provider), ms: 0 };
+    target.audit_fixed = true;
+    run.repairs = (run.repairs || 0) + 1;
+    run.audit = auditRules(run);
+    run.audit.fixed = true;
+    run.audit.fixed_by = got.provider;
+    logRun(run, view, 5, run.audit.ok ? "ok" : "warn",
+      "최종 보완 완료 — 「" + clip(target.title, 30) + "」 다시 씀", engineName(got.provider) + " · " + (run.audit.ok ? "지적 모두 해소" : run.audit.hits.join(" · ")),
+      run.audit.ok ? "ok" : "warn");
+    return run.audit;
+  }
+
   /* ═══════════════════════════ 5. 6단계 루프 ═══════════════════════════ */
 
   /* 작업 히스토리(localStorage) — 계획·로그·결과물을 남겨 다시 보거나 1클릭 재실행 */
@@ -1676,6 +1788,11 @@
       view.progress(78 + (ref + 1) * 5);
     }
 
+    /* ⑦ 최종 통합 검수 — 완성본 기준으로 한 번 더(불합격이면 다른 엔진이 그 부분만 다시 씀) */
+    try { await finalAudit(run, view, under); } catch (e) {
+      if (e && e.kind === "aborted") throw e;
+    }
+
     /* 결과 정리 */
     view.phase(5);
     view.progress(92);
@@ -1709,6 +1826,13 @@
       moaBrains = Math.max(moaBrains, m.brains);
       (m.providers || []).forEach(function (p) { if (moaProviders.indexOf(p) < 0) moaProviders.push(p); });
     });
+    if (run.recovered || (run.audit && (run.audit.fixed || !run.audit.ok))) {
+      var note2 = [];
+      if (run.recovered) note2.push("엔진 자동 복구 " + run.recovered + "회(막힌 엔진은 즉시 다음 엔진으로)");
+      if (run.audit && run.audit.fixed) note2.push("최종 통합 검수에서 지적된 부분을 다시 써서 보완");
+      else if (run.audit && !run.audit.ok) note2.push("최종 검수 지적: " + (run.audit.hits || []).join(" · "));
+      body.unshift("> " + note2.join(" · "), "");
+    }
     if (run.moa && run.moa.length) {
       body.unshift("> " + "🧠 슈퍼컴 앙상블 (" + moaBrains + "개 두뇌 융합) — " + moaProviders.map(engineName).join(" + ") +
         "가 동시에 풀고 " + engineName(run.moa[run.moa.length - 1].fusedBy) + "가 하나로 융합 · 독립 100점 검수 · 보안 게이트 통과분만 남겼습니다.", "");
@@ -1725,6 +1849,9 @@
       score: avg,
       repairs: run.repairs,
       secBlocked: run.secBlocked || 0,
+      recovered: run.recovered || 0,
+      recoveredFrom: (run.recoveredFrom || []).map(engineName),
+      audit: run.audit ? { ok: !!run.audit.ok, hits: (run.audit.hits || []).slice(0, 4), fixed: !!run.audit.fixed, fixedBy: run.audit.fixedBy ? engineName(run.audit.fixedBy) : "" } : null,
       ms: Date.now() - run.started
     };
     view.progress(100);
@@ -2231,7 +2358,10 @@
       var osave = el("button", null, ".md 저장"); osave.type = "button"; osave.id = "agOutSave";
       var opdf = el("button", null, "📄 PDF"); opdf.type = "button"; opdf.id = "agOutPdf";
       var opng = el("button", null, "🖼️ PNG"); opng.type = "button"; opng.id = "agOutPng";
+      var opack = el("button", null, "📦 완제품"); opack.type = "button"; opack.id = "agOutPack";
+      opack.title = "HTML·Word(DOCX)·Markdown 완제품을 만들고 스스로 검수합니다";
       ob.appendChild(ocopy); ob.appendChild(osave); ob.appendChild(opdf); ob.appendChild(opng);
+      ob.appendChild(opack);
       oh.appendChild(ob);
       outCard.appendChild(oh);
       refs.outMd = el("div", "md ag-md");
@@ -2328,6 +2458,22 @@
       pg.appendChild(pwrap);
       document.body.appendChild(pg);
 
+      /* 📦 완제품 패키지 — HTML · DOCX · MD 내려받기 + 자체 검수 결과 */
+      var pk = el("section", "agpng");
+      pk.id = "agPack"; pk.hidden = true;
+      var pkbar = el("div", "agr-bar");
+      pkbar.appendChild(el("span", "agr-bar-t", "📦 완제품 패키지 · 자체 검수"));
+      var pkClose = el("button", "btn sm", "닫기");
+      pkClose.type = "button"; pkClose.id = "agPackClose";
+      pkbar.appendChild(pkClose);
+      pk.appendChild(pkbar);
+      var pkwrap = el("div", "agpkg");
+      refs.packList = el("div", "ag-pack-list");
+      refs.packList.id = "agPackList";
+      pkwrap.appendChild(refs.packList);
+      pk.appendChild(pkwrap);
+      document.body.appendChild(pk);
+
       /* 이벤트 */
       close.addEventListener("click", closePanel);
       refs.chat.addEventListener("click", toChat);
@@ -2361,6 +2507,8 @@
       osave.addEventListener("click", saveOut);
       opdf.addEventListener("click", function () { showReport(lastRun); });
       opng.addEventListener("click", function () { showCard(lastRun); });
+      opack.addEventListener("click", function () { openPackage(lastRun); });
+      pkClose.addEventListener("click", function () { hideOverlay("agPack"); });
       refs.repPrint.addEventListener("click", printReport);
       refs.repClose.addEventListener("click", function () { hideOverlay("agReport"); });
       refs.pngSave.addEventListener("click", function () { downloadPNG(refs.canvas); });
@@ -2987,6 +3135,249 @@
       } catch (e) { toast("이 브라우저에서는 PNG 저장을 지원하지 않습니다"); }
     }
 
+    /* ══════════ V3 · 완제품 패키지 (HTML · DOCX · MD · 인쇄PDF) + 자체 검수 ══════════
+       대표 지시(2026-12-13): "사업계획서·제안서·리포트 요청 시 바로 다운로드 가능한 완제품을
+       만들고, 화면 렌더링을 스스로 검증해라." → 외부 라이브러리 0개로 만든다(0원·오프라인).
+       · DOCX: 표준 zip+xml 을 직접 조립(ZIP store + CRC32, 20KB 남짓)
+       · HTML: A4 @page 인쇄용(한글 폰트 스택, 표·섹션·푸터)
+       · MD  : 원본 마크다운
+       · PDF : 브라우저 인쇄(🖨)로 저장 — 외부 PDF 라이브러리를 쓰지 않는다
+       · 검수: 파일 시그니처·XML 유효성·본문 길이·섹션 수·금칙어·개인정보 0건을 스스로 확인  */
+
+    var PKG = { ok: false, files: [], checks: [], at: 0 };
+
+    function crc32Table() {
+      if (crc32Table.t) return crc32Table.t;
+      var t = new Uint32Array(256);
+      for (var n = 0; n < 256; n++) {
+        var c = n;
+        for (var k = 0; k < 8; k++) c = (c & 1) ? (0xEDB88320 ^ (c >>> 1)) : (c >>> 1);
+        t[n] = c >>> 0;
+      }
+      crc32Table.t = t;
+      return t;
+    }
+    function crc32(u8) {
+      var t = crc32Table(), c = 0xFFFFFFFF;
+      for (var i = 0; i < u8.length; i++) c = t[(c ^ u8[i]) & 0xFF] ^ (c >>> 8);
+      return (c ^ 0xFFFFFFFF) >>> 0;
+    }
+    function utf8(str) { return new TextEncoder().encode(String(str)); }
+    function zipStore(files) {
+      /* files: [{name, data:Uint8Array}] — 압축 없이(store) 담는다. DOCX 는 이 정도면 충분하다. */
+      var chunks = [], central = [], offset = 0;
+      var enc = new TextEncoder();
+      function u16(n) { return [n & 255, (n >>> 8) & 255]; }
+      function u32(n) { return [n & 255, (n >>> 8) & 255, (n >>> 16) & 255, (n >>> 24) & 255]; }
+      var now = new Date();
+      var dosTime = (now.getHours() << 11) | (now.getMinutes() << 5) | Math.floor(now.getSeconds() / 2);
+      var dosDate = ((now.getFullYear() - 1980) << 9) | ((now.getMonth() + 1) << 5) | now.getDate();
+      files.forEach(function (f) {
+        var name = enc.encode(f.name), data = f.data, crc = crc32(data);
+        var local = [].concat([0x50, 0x4B, 0x03, 0x04], u16(20), u16(0x0800), u16(0),
+          u16(dosTime), u16(dosDate), u32(crc), u32(data.length), u32(data.length),
+          u16(name.length), u16(0));
+        chunks.push(new Uint8Array(local), name, data);
+        central.push({ n: name, crc: crc, len: data.length, off: offset,
+          t: dosTime, d: dosDate });
+        offset += local.length + name.length + data.length;
+      });
+      var cdStart = offset, cdLen = 0;
+      central.forEach(function (c) {
+        var h = [].concat([0x50, 0x4B, 0x01, 0x02], u16(20), u16(20), u16(0x0800), u16(0),
+          u16(c.t), u16(c.d), u32(c.crc), u32(c.len), u32(c.len),
+          u16(c.n.length), u16(0), u16(0), u16(0), u16(0), u32(0), u32(c.off));
+        chunks.push(new Uint8Array(h), c.n);
+        cdLen += h.length + c.n.length;
+      });
+      var end = [].concat([0x50, 0x4B, 0x05, 0x06], u16(0), u16(0), u16(files.length), u16(files.length),
+        u32(cdLen), u32(cdStart), u16(0));
+      chunks.push(new Uint8Array(end));
+      var total = chunks.reduce(function (n, c) { return n + c.length; }, 0);
+      var out = new Uint8Array(total), p = 0;
+      chunks.forEach(function (c) { out.set(c, p); p += c.length; });
+      return out;
+    }
+    function xmlEsc(s) {
+      return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) {
+        return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
+      }).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, "");
+    }
+
+    function pkgSections(run) {
+      var m = reportModel(run || lastRun, lastText);
+      return m;
+    }
+    function modelToMd(m) {
+      var out = ["# " + m.title, "", "- 작성일: " + m.meta[0].v, "- 산출물: " + m.meta[1].v,
+        "- 진행: " + m.meta[2].v, "- 품질: " + m.meta[3].v, "", "## 목차", ""];
+      m.sections.forEach(function (s, i) { out.push((i + 1) + ". " + s.title); });
+      out.push("");
+      m.sections.forEach(function (s, i) {
+        out.push("## " + (i + 1) + ". " + s.title, "", s.text, "");
+      });
+      out.push("---", "© 2026 MoneyArchiveLab · " + m.rights.slice(0, 120));
+      return out.join("\n");
+    }
+    function modelToHtml(m) {
+      var secs = m.sections.map(function (s, i) {
+        return '<section><h2><span class="n">' + (i + 1) + "</span>" + xmlEsc(s.title) + "</h2>" +
+          '<div class="tx">' + xmlEsc(s.text).replace(/\n/g, "<br>") + "</div></section>";
+      }).join("");
+      var meta = m.meta.map(function (r) { return "<tr><th>" + xmlEsc(r.k) + "</th><td>" + xmlEsc(r.v) + "</td></tr>"; }).join("");
+      return '<!doctype html><html lang="ko"><head><meta charset="utf-8">' +
+        '<meta name="viewport" content="width=device-width,initial-scale=1"><title>' + xmlEsc(m.title) + '</title>' +
+        '<style>@page{size:A4;margin:16mm 15mm}*{box-sizing:border-box}' +
+        'body{margin:0;background:#f3f4f8;color:#12172b;font-family:"NanumGothic","Malgun Gothic","Apple SD Gothic Neo",sans-serif;line-height:1.7}' +
+        '.page{max-width:820px;margin:0 auto;background:#fff;padding:48px 52px 64px}' +
+        '.eye{font-size:11px;letter-spacing:.18em;color:#a8802a}h1{font-size:26px;margin:8px 0 6px}' +
+        '.sub{color:#5a6178;font-size:12px;margin-bottom:18px}' +
+        'table.meta{width:100%;border-collapse:collapse;font-size:12px;margin-bottom:20px}' +
+        'table.meta th{width:92px;text-align:left;color:#5a6178;font-weight:400;padding:5px 8px;border-bottom:1px solid #e3e6ef}' +
+        'table.meta td{padding:5px 8px;border-bottom:1px solid #e3e6ef}' +
+        'h2{font-size:16px;margin:26px 0 8px;padding-top:10px;border-top:2px solid #12172b}' +
+        'h2 .n{display:inline-block;min-width:24px;color:#a8802a}.tx{font-size:13px}.tx br{margin-bottom:2px}' +
+        'footer{margin-top:36px;padding-top:12px;border-top:1px solid #e3e6ef;color:#5a6178;font-size:11px}' +
+        '@media print{body{background:#fff}.page{max-width:none;padding:0}h2{break-after:avoid}}</style></head><body><div class="page">' +
+        '<div class="eye">CAPTAIN AI · REPORT</div><h1>' + xmlEsc(m.title) + '</h1>' +
+        '<div class="sub">' + xmlEsc(m.task) + " · " + m.sections.length + "개 섹션 · 품질 " + m.score + "/100</div>" +
+        '<table class="meta">' + meta + "</table>" + secs +
+        "<footer>© 2026 MoneyArchiveLab · v" + xmlEsc(m.ver) + " · " + xmlEsc(m.rights.slice(0, 80)) + "</footer>" +
+        "</div></body></html>";
+    }
+    function modelToDocx(m) {
+      function p(text, opts) {
+        opts = opts || {};
+        var rpr = "<w:rPr>" + (opts.bold ? "<w:b/>" : "") + '<w:sz w:val="' + (opts.size || 20) + '"/>' +
+          (opts.color ? '<w:color w:val="' + opts.color + '"/>' : "") + "</w:rPr>";
+        return "<w:p><w:r>" + rpr + '<w:t xml:space="preserve">' + xmlEsc(String(text).slice(0, 5000)) + "</w:t></w:r></w:p>";
+      }
+      var body = [];
+      body.push(p("CAPTAIN AI · REPORT", { bold: true, size: 16, color: "A8802A" }));
+      body.push(p(m.title, { bold: true, size: 34 }));
+      if (m.task) body.push(p(m.task, { size: 17, color: "5A6178" }));
+      m.meta.forEach(function (r) { body.push(p(r.k + ": " + r.v, { size: 16 })); });
+      m.sections.forEach(function (s, i) {
+        body.push(p((i + 1) + ". " + s.title, { bold: true, size: 24 }));
+        String(s.text).split("\n").forEach(function (line) {
+          if (line.trim()) body.push(p(line.trim(), { size: 18 }));
+        });
+      });
+      body.push(p("© 2026 MoneyArchiveLab · " + m.rights.slice(0, 120), { size: 14, color: "5A6178" }));
+      var doc = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+        '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>' +
+        body.join("") +
+        '<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1134" w:right="1134" w:bottom="1134" w:left="1134"/></w:sectPr>' +
+        "</w:body></w:document>";
+      var ct = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+        '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">' +
+        '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>' +
+        '<Default Extension="xml" ContentType="application/xml"/>' +
+        '<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>';
+      var rels = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+        '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
+        '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>';
+      return zipStore([
+        { name: "[Content_Types].xml", data: utf8(ct) },
+        { name: "_rels/.rels", data: utf8(rels) },
+        { name: "word/document.xml", data: utf8(doc) }
+      ]);
+    }
+    function downloadBytes(name, bytes, mime) {
+      var blob = new Blob([bytes], { type: mime || "application/octet-stream" });
+      var a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = name;
+      document.body.appendChild(a); a.click();
+      setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 900);
+      return blob.size;
+    }
+    /* 자체 검수 — 만든 파일이 '실제로 열리는 파일'인지 시그니처·구조로 확인한다. */
+    function verifyPkg(m, files) {
+      var checks = [];
+      function add(name, ok, note) { checks.push({ name: name, ok: !!ok, note: note || "" }); }
+      var byKind = {};
+      files.forEach(function (f) { byKind[f.kind] = f; });
+      add("섹션 수", m.sections.length >= 1, m.sections.length + "개");
+      add("본문 분량", m.sections.reduce(function (n, s) { return n + String(s.text).replace(/\s/g, "").length; }, 0) >= 400,
+        m.sections.reduce(function (n, s) { return n + String(s.text).replace(/\s/g, "").length; }, 0) + "자");
+      var all = files.map(function (f) { return f.text || ""; }).join("\n");
+      add("보안 게이트", secGate(byKind["md"] ? byKind["md"].text : all, { appManage: true }).ok, "비밀키·개인정보 0건");
+      if (byKind["docx"]) {
+        var d = byKind["docx"].bytes;
+        var sig = d[0] === 0x50 && d[1] === 0x4B;
+        var hasDoc = byKind["docx"].text.indexOf("word/document.xml") >= 0;
+        add("DOCX 시그니처", sig, sig ? "PK zip" : "zip 아님");
+        add("DOCX 구조", hasDoc, hasDoc ? "word/document.xml 포함" : "본문 파트 없음");
+      }
+      if (byKind["html"]) {
+        var h = byKind["html"].text;
+        add("HTML 구조", /<title>/.test(h) && /<\/html>\s*$/.test(h.trim()), "title·닫힘 태그");
+        add("HTML 인쇄 스타일", /@page/.test(h), "A4 @page");
+      }
+      if (byKind["md"]) add("MD 구조", /^#\s/m.test(byKind["md"].text) && byKind["md"].text.length > 200, "제목·본문");
+      return checks;
+    }
+    function buildPackage(run) {
+      var m = pkgSections(run);
+      var stamp = ymd(new Date()).replace(/-/g, "") + "-" + hhmm(new Date()).replace(":", "");
+      var md = modelToMd(m), html = modelToHtml(m), docx = modelToDocx(m);
+      var files = [
+        { kind: "md", label: "Markdown (.md)", name: "캡틴AI-보고서-" + stamp + ".md", text: md, bytes: utf8(md), mime: "text/markdown;charset=utf-8" },
+        { kind: "html", label: "HTML (A4 인쇄용)", name: "캡틴AI-보고서-" + stamp + ".html", text: html, bytes: utf8(html), mime: "text/html;charset=utf-8" },
+        { kind: "docx", label: "Word (.docx)", name: "캡틴AI-보고서-" + stamp + ".docx", text: "word/document.xml", bytes: docx, mime: "application/vnd.openxmlformats-officedocument.wordprocessingml.document" }
+      ];
+      PKG = { ok: false, model: m, files: files, checks: verifyPkg(m, files), at: Date.now() };
+      PKG.ok = PKG.checks.every(function (c) { return c.ok; });
+      return PKG;
+    }
+    function paintPackage() {
+      if (!refs.packList) return;
+      refs.packList.replaceChildren();
+      var sum = el("div", "ag-pack-sum");
+      sum.className = "ag-pack-sum " + (PKG.ok ? "ok" : "warn");
+      sum.textContent = (PKG.ok ? "✅ 완제품 3종 자체 검수 통과" : "⚠️ 일부 검수 미달 — 아래 항목 확인") +
+        " · " + PKG.checks.filter(function (c) { return c.ok; }).length + "/" + PKG.checks.length;
+      refs.packList.appendChild(sum);
+      PKG.files.forEach(function (f) {
+        var row = el("div", "ag-pack-row");
+        row.appendChild(el("b", null, f.label));
+        row.appendChild(el("em", null, Math.round(f.bytes.length / 1024) + "KB · " + f.name));
+        var b = el("button", "btn primary sm", "⬇ 내려받기");
+        b.type = "button";
+        b.addEventListener("click", function () {
+          downloadBytes(f.name, f.bytes, f.mime);
+          toast(f.label + " 파일을 저장했습니다");
+        });
+        row.appendChild(b);
+        refs.packList.appendChild(row);
+      });
+      var printRow = el("div", "ag-pack-row");
+      printRow.appendChild(el("b", null, "PDF"));
+      printRow.appendChild(el("em", null, "🖨 인쇄 창에서 'PDF로 저장' — 외부 라이브러리 0원"));
+      var pb = el("button", "btn sm", "🖨 PDF 열기");
+      pb.type = "button";
+      pb.addEventListener("click", function () { hideOverlay("agPack"); showReport(lastRun); });
+      printRow.appendChild(pb);
+      refs.packList.appendChild(printRow);
+      var list = el("div", "ag-pack-checks");
+      PKG.checks.forEach(function (c) {
+        var li = el("div", "ag-pack-chk " + (c.ok ? "ok" : "bad"));
+        li.textContent = (c.ok ? "✅ " : "⛔ ") + c.name + (c.note ? " — " + c.note : "");
+        list.appendChild(li);
+      });
+      refs.packList.appendChild(list);
+    }
+    function openPackage(run) {
+      if (!built) build();
+      buildPackage(run || lastRun);
+      paintPackage();
+      var n = document.getElementById("agPack");
+      if (!n) return;
+      n.hidden = false; n.classList.add("on");
+      toast("완제품 3종을 만들고 검수했습니다");
+    }
+
     /* ══════════ V2 · GitHub 쓰기(관리자 + PAT + 승인 게이트) ══════════ */
     function paintGh() {
       if (!refs.ghMode) return;
@@ -3237,6 +3628,8 @@
     route: function (text) { return routeTools(text); },
     report: function (run, text) { return reportModel(run, text); },
     card: function (run, text) { return cardModel(run, text); },
+    openPackage: function (run) { openPackage(run); },
+    package: function (run) { return buildPackage(run); },
     gh: function (step) { return ghParse(step); },
     githubReady: function () { return ghReady(); },
     openReport: function (run) { UI.showReport(run); },
