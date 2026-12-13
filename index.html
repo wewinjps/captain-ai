@@ -766,7 +766,7 @@ window.__CFG__ = {"version":"6.1.9","presets":[{"id":"free","emoji":"🛡️","l
 <link rel="icon" type="image/png" sizes="512x512" href="icons/icon-512.png?v=20261212c">
 <link rel="apple-touch-icon" sizes="180x180" href="icons/apple-touch-icon-180.png?v=20261212c">
 <!-- 자율 에이전트(6단계 루프) 화면 스타일 -->
-<link rel="stylesheet" href="agent.css?v=20261213v6">
+<link rel="stylesheet" href="agent.css?v=20261213v7">
 </head>
 <body>
 
@@ -2125,7 +2125,7 @@ window.__CFG__ = {"version":"6.1.9","presets":[{"id":"free","emoji":"🛡️","l
   }
 
   async function apiRead(url, maxChars){
-    if(PWA) return {ok:false, error:{message:"독립 실행 모드에서는 링크 읽기를 쓸 수 없어요."}};
+    if(PWA) return pwaRead(url, maxChars);
     try{ return await post("api/read", {url, max_chars: maxChars || 6000}); }
     catch(e){ return {ok:false, error:{message:e.message}}; }
   }
@@ -2651,7 +2651,43 @@ window.__CFG__ = {"version":"6.1.9","presets":[{"id":"free","emoji":"🛡️","l
         return {ok:true, query:q, results:results, top_page:null, source:"wikipedia-" + wikis[i][0]};
       }catch(e){ /* 다음 소스 */ }
     }
+    // 3) 구글뉴스 RSS — 오늘 뉴스·발표·트렌드(게시일 포함). RSS는 CORS가 없어 공개 프록시를 한 번 거친다.
+    try{
+      const feed = "https://news.google.com/rss/search?q=" + encodeURIComponent(q) + "&hl=ko&gl=KR&ceid=KR:ko";
+      const r = await pwaFetch("https://api.allorigins.win/raw?url=" + encodeURIComponent(feed), {}, 12000);
+      if(r.status === 200){
+        const xml = await r.text();
+        const items = (xml.match(/<item>[\s\S]*?<\/item>/g) || []).slice(0, 5);
+        const strip2 = (s)=> String(s||"").replace(/<[^>]*>/g," ").replace(/&quot;/g,'"').replace(/&amp;/g,"&").replace(/\s+/g," ").trim();
+        const results = items.map(it=>{
+          const t = (it.match(/<title>([\s\S]*?)<\/title>/) || [])[1] || "";
+          const l = (it.match(/<link>([\s\S]*?)<\/link>/) || [])[1] || "";
+          const d = (it.match(/<pubDate>([\s\S]*?)<\/pubDate>/) || [])[1] || "";
+          return {title: strip2(t).slice(0,120), url: strip2(l), snippet: strip2(d).slice(0,80), published: strip2(d)};
+        }).filter(x=>x.url);
+        if(results.length) return {ok:true, query:q, results, top_page:null, source:"google-news"};
+      }
+    }catch(e){ /* 다음 소스 */ }
     return {ok:false, query:q, error:{message:"독립 웹 버전에서는 인터넷 검색을 가져오지 못했어요. 아는 범위에서 답하세요."}};
+  }
+
+  /* 링크 본문 읽기(독립 웹) — 공개 프록시 2곳을 순서대로. 로그인·결제 없이 읽기만 한다. */
+  async function pwaRead(url, maxChars){
+    const u = String(url||"").trim();
+    if(!/^https?:\/\//i.test(u)) return {ok:false, error:{message:"http(s) 주소가 필요해요."}};
+    const strip = (s)=> String(s||"").replace(/<script[\s\S]*?<\/script>/gi," ").replace(/<style[\s\S]*?<\/style>/gi," ")
+      .replace(/<[^>]*>/g," ").replace(/&nbsp;/g," ").replace(/&amp;/g,"&").replace(/\s+/g," ").trim();
+    const proxies = ["https://api.allorigins.win/raw?url=" + encodeURIComponent(u), "https://r.jina.ai/" + u];
+    for(let i=0;i<proxies.length;i++){
+      try{
+        const r = await pwaFetch(proxies[i], {}, 14000);
+        if(r.status !== 200) continue;
+        const raw = await r.text();
+        const text = strip(raw).slice(0, Math.max(1000, Math.min(8000, +maxChars || 6000)));
+        if(text && text.length > 80) return {ok:true, url:u, chars:text.length, text};
+      }catch(e){ /* 다음 프록시 */ }
+    }
+    return {ok:false, error:{message:"본문을 읽지 못했어요(차단·프록시 제한). 검색 결과 요약으로 답하세요."}};
   }
 
   /* api/calc 대체 — app.py _calc_business() 와 같은 계산 */
@@ -6410,6 +6446,9 @@ window.__CFG__ = {"version":"6.1.9","presets":[{"id":"free","emoji":"🛡️","l
     ask: function(ask){ return ensAskDirect(ask); },
     /* 📎 사진·동영상 프레임·문서 본문 실제 분석(멀티모달) */
     vision: function(req){ return ensVision(req); },
+    /* 🌐 실시간 웹 그라운딩 — 에이전트가 추측 전에 실제 출처를 읽는다. */
+    search: function(q){ return pwaSearch(typeof q === "string" ? q : String((q && q.query) || "")); },
+    read: function(u, n){ return pwaRead(u, n); },
     /* 무인 자동 폴백 — 앱(agent.js)이 429·5xx·시간초과에서 다른 엔진으로 이어받을 때 쓴다. */
     askAuto: function(ask){ return ensAskAuto(ask); },
     cooling: function(p){ return ensCooling(p); },
@@ -7556,7 +7595,7 @@ function sha256(ascii) {
   });
 </script>
 <script src="icon-install.js?v=20261212c" defer></script>
-<script src="agent.js?v=20261213v15" defer></script>
+<script src="agent.js?v=20261213v16" defer></script>
 <script>
 /* 2026-12-12 — 나이트호크 공장 엔진 상태를 읽어 캡틴 AI가 같은 무료 엔진 순서로 돌게 한다.
    키는 이 파일에 없다(0건). 연결 상태만 읽고, 실패하면 조용히 기본 체인으로 돈다. */
