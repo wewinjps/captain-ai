@@ -3320,6 +3320,10 @@ window.__CFG__ = {"version":"6.1.9","presets":[{"id":"free","emoji":"🛡️","l
     if(!aiMsg || job.abort) return false;
     if(src.replace(/\s/g, "").length < POLISH_MIN_CHARS) return false;
     const picks = ensPolishPicks();
+    /* 마지막 후보 — 방금 답을 쓴 주 엔진·모델. 정제 모델이 모두 한도(429)여도 이건 막 통했으므로 한 번 더 시도한다. */
+    if(job.planPrimary && aiMsg.model && !picks.some(p=>p.provider === job.planPrimary && p.model === aiMsg.model)){
+      picks.push({provider:job.planPrimary, model:aiMsg.model});
+    }
     if(!picks.length) return false;
     progSet(job, "✍️ 문체·실행력 다듬는 중", 96);
     const askFor = (pk)=>({
@@ -4080,6 +4084,7 @@ window.__CFG__ = {"version":"6.1.9","presets":[{"id":"free","emoji":"🛡️","l
     const plan = ensPlan(question, {image: !!(lastUser && lastUser.image)});
     let draftP = null;
     if(plan){
+      job.planPrimary = plan.primary;             // 정제 마지막 후보(방금 답을 쓴 주 엔진)에 쓴다
       job.ensTag = ensTagOf(plan.primary, [{provider:plan.secondary}]);
       aiMsg.ens = {tag: job.ensTag, list: [], note: ""};
       draftP = ensDraft(plan, job, question, hist);
