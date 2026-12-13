@@ -13,7 +13,7 @@
   if (window.__CAPTAIN_AGENT__) return;
   window.__CAPTAIN_AGENT__ = "2.1.0";
 
-  var VERSION = "3.0";
+  var VERSION = "3.1";
   var NS = "mas.agent.";
   var K = { prefs: NS + "prefs", last: NS + "last", hooks: NS + "hooks", hist: NS + "hist", screen: NS + "screen" };
   var RUN_LABEL = "바로 실행";      // 인사는 바로 답하고, 작업은 6단계로 — 버튼 하나로 둘 다
@@ -2326,7 +2326,7 @@
       close.appendChild(svg("M15 5l-7 7 7 7"));
       var tt = el("div", "ag-tt");
       tt.appendChild(el("b", null, "캡틴 AI"));
-      refs.sub = el("span", null, "자율 에이전트 2.1 · 말하면 6단계로 끝까지 · 0원");
+      refs.sub = el("span", null, "자율 에이전트 3.1 · 말하면 6단계로 끝까지 · 0원");
       tt.appendChild(refs.sub);
       var ver = el("span", "ag-ver", "AGENT v" + VERSION);
       top.appendChild(close); top.appendChild(tt); top.appendChild(ver);
@@ -2335,6 +2335,15 @@
       refs.chat.type = "button"; refs.chat.id = "agChat";
       refs.chat.setAttribute("title", "일반 대화 화면으로 바꿉니다 · 상단 🤖 버튼으로 언제든 돌아옵니다");
       top.appendChild(refs.chat);
+      /* 🦅 나이트호크 별도 공간 — 에이전트(주체) 화면에서도 바로 들어간다(잠금은 그 공간이 판단). */
+      var nhBtn = el("button", "ag-mode", "🦅 나이트호크");
+      nhBtn.type = "button"; nhBtn.id = "agNh";
+      nhBtn.setAttribute("title", "캡틴과 별개로 도는 무인 자동화 공간 (Pro · 잠금)");
+      nhBtn.addEventListener("click", function () {
+        if (window.NHSPACE && typeof window.NHSPACE.open === "function") window.NHSPACE.open();
+        else toast("나이트호크 공간을 불러오지 못했습니다 — 새로고침해 주세요");
+      });
+      top.appendChild(nhBtn);
       root.appendChild(top);
 
       /* 본문 */
