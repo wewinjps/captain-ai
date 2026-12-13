@@ -2290,6 +2290,13 @@
   var UI = (function () {
     var root = null, built = false;
     var running = false, pendingGate = null, lastRun = null, lastSum = null;
+
+    /* HTML 이스케이프 — 에이전트 화면에서 만드는 모든 문자열은 이 함수를 거친다. */
+    function esc(s) {
+      return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) {
+        return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
+      });
+    }
     var refs = {};
 
     function svg(paths, size) {
@@ -2705,13 +2712,7 @@
       pk.appendChild(pkwrap);
       document.body.appendChild(pk);
 
-      function esc(s) {
-      return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) {
-        return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
-      });
-    }
-
-    /* 🛒 제휴 풀패키지 보기 — 채널별 복사 */
+      /* 🛒 제휴 풀패키지 보기 — 채널별 복사 */
       var af = el("section", "agpng");
       af.id = "agAff"; af.hidden = true;
       var afbar = el("div", "agr-bar");
