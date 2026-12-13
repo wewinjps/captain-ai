@@ -3580,7 +3580,7 @@
       toast("예시 패키지입니다 — 형식 확인용(실제 발행 문구는 새로 생성하세요)");
     }
 
-    function affToRun() {    function affToRun() {
+    function affToRun() {
       if (!AFF_LAST) return null;
       var j = AFF_LAST.json;
       var res = [];
