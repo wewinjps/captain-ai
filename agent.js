@@ -2396,7 +2396,7 @@
       ah.appendChild(el("em", "ag-aff-tag", "주력 1순위"));
       aff.appendChild(ah);
       aff.appendChild(el("div", "ag-aff-lead",
-        "상품 URL이나 키워드만 넣으면 <b>인스타 캡션·카드 · 릴스 30초 대본 · 블로그 리뷰 · X/스레드 훅 5개 · 리틀리 구매 동선 · 공정위 대가성 고지</b>를 한 번에 만듭니다. 만들고 바로 복사하거나 📦 완제품으로 저장하세요."));
+        "상품 URL이나 키워드만 넣으면 인스타 캡션·카드 · 릴스 30초 대본 · 블로그 리뷰 · X/스레드 훅 5개 · 리틀리 구매 동선 · 공정위 대가성 고지를 한 번에 만듭니다. 만들고 바로 복사하거나 📦 완제품으로 저장하세요."));
       var ar1 = el("div", "ag-aff-in");
       refs.affInput = el("input", "ag-aff-url");
       refs.affInput.id = "agAffInput";
@@ -3425,26 +3425,34 @@
         "\n[요청] 위 채널에 바로 올릴 수 있는 '고전환 제휴 풀패키지'를 JSON 하나로 만든다. " +
         "구매자가 3초 안에 멈추는 첫 문장, 실제 사용 장면, 구매 전 확인할 점, 그리고 결제로 이어지는 동선을 구체적으로 쓴다. " +
         "가격·할인·재고는 확인된 값이 아니면 [확인 필요]로 남긴다.";
-      var got = null, issues = [];
+      var got = null, issues = [], lastErr = "";
       for (var attempt = 0; attempt < 2 && !got; attempt++) {
         var r = null;
         var sys = AFF_SYS + (issues.length ? "\n[이전 검수 지적 — 반드시 고친다] " + issues.join(" / ") : "");
         var pr = attempt ? prompt + "\n\n[이전 지적] " + issues.join(" / ") : prompt;
+        var b = bridge();
+        /* 순서: ① 단일 heavy 엔진(빠름) → ② askAuto(쿨다운 무시하고 다음 엔진) → ③ 슈퍼컴 앙상블(품질)
+           — 무료 한도·일시 장애에서도 '주력 버튼'이 실패하지 않게 3중으로 시도한다. */
         try {
-          var b = bridge();
-          if (b && typeof b.ask === "function" && moaWanted({ task: pr }, { instruction: "" })) {
+          var c = await aiCall({ system: sys, messages: [{ role: "user", content: pr }], maxTokens: 3000, timeoutMs: 55000, heavy: true, budget: 3 }, { run: null });
+          r = { ok: true, text: c.text, provider: c.provider, model: c.model };
+        } catch (e) { lastErr = (e && e.message) || "엔진 응답 없음"; }
+        if (!r && b && typeof b.askAuto === "function") {
+          try {
+            var av = (typeof b.available === "function" ? b.available() : []) || [];
+            var au = await b.askAuto({ id: "aff", provider: av[0] || "gemini", messages: [{ role: "user", content: pr }], system: sys, max_tokens: 2800, timeout_ms: 55000 });
+            if (au && au.ok && String(au.text || "").trim()) r = { ok: true, text: au.text, provider: au.provider || av[0], model: au.model || "" };
+            else lastErr = (au && au.detail) || lastErr;
+          } catch (e) { lastErr = (e && e.message) || lastErr; }
+        }
+        if (!r && moaWanted({ task: pr }, { instruction: "" })) {
+          try {
             var moa = await superCompute({ system: sys, prompt: pr, maxTokens: 3000 }, { run: null }, 3).catch(function () { return null; });
             if (moa && moa.text) r = { ok: true, text: moa.text, provider: moa.fusedBy.provider, model: moa.fusedBy.model };
-          }
-        } catch (e) { r = null; }
-        if (!r) {
-          try {
-            var c = await aiCall({ system: sys, messages: [{ role: "user", content: pr }], maxTokens: 3000, timeoutMs: 60000, heavy: true, budget: 3 }, { run: null });
-            r = { ok: true, text: c.text, provider: c.provider, model: c.model };
-          } catch (e) { r = null; }
+          } catch (e) { lastErr = (e && e.message) || lastErr; }
         }
         if (!r || !r.ok || !String(r.text || "").trim()) {
-          issues = ["엔진 응답 없음"];
+          issues = ["엔진 응답 없음" + (lastErr ? "(" + String(lastErr).slice(0, 60) + ")" : "")];
           continue;
         }
         var j = pickJson(String(r.text));
@@ -3460,7 +3468,8 @@
       }
       refs.affGo.disabled = false;
       if (!got) {
-        refs.affMsg.textContent = "만들지 못했습니다 — " + (issues.join(" / ") || "엔진 응답 없음") + ". 잠시 뒤 다시 눌러 주세요.";
+        refs.affMsg.textContent = "지금은 만들지 못했습니다 — " + (issues.join(" / ") || "무료 엔진이 응답하지 않음") +
+          ". 1~2분 뒤 다시 눌러 주세요(무료 한도는 시간이 지나면 풀립니다). 채널을 줄이면 더 빨리 됩니다.";
         return;
       }
       refs.affMsg.textContent = "완성 — " + engineName(got.engine.provider) + " · 채널별 복사 또는 📦 완제품";
