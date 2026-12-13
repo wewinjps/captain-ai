@@ -3586,7 +3586,7 @@
     }
     function isOpen() { return !!(root && !root.hidden); }
 
-    return { build: build, open: open, close: closePanel, isOpen: isOpen, start: start, refs: refs, _log: log, showReport: showReport, showCard: showCard, printReport: printReport, chat: toChat };
+    return { build: build, open: open, close: closePanel, isOpen: isOpen, start: start, refs: refs, _log: log, showReport: showReport, showCard: showCard, showPackage: openPackage, buildPackage: buildPackage, printReport: printReport, chat: toChat };
   })();
 
   /* ═══════════════════════════ 7. 부트 — 이 앱을 열면 곧바로 에이전트가 기본 화면 ═══════════════════════════ */
@@ -3628,8 +3628,8 @@
     route: function (text) { return routeTools(text); },
     report: function (run, text) { return reportModel(run, text); },
     card: function (run, text) { return cardModel(run, text); },
-    openPackage: function (run) { openPackage(run); },
-    package: function (run) { return buildPackage(run); },
+    openPackage: function (run) { return UI.showPackage(run); },
+    package: function (run) { return UI.buildPackage(run); },
     gh: function (step) { return ghParse(step); },
     githubReady: function () { return ghReady(); },
     openReport: function (run) { UI.showReport(run); },
