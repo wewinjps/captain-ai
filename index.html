@@ -3416,7 +3416,7 @@ window.__CFG__ = {"version":"6.1.9","presets":[{"id":"free","emoji":"🛡️","l
     if(!node || !node.classList.contains("user")) node = box.querySelector('.msg[data-midx="'+idx+'"]');
     if(!node || !node.getBoundingClientRect) return;
     const r = node.getBoundingClientRect(), c = el.getBoundingClientRect();
-    const target = el.scrollTop + (r.top - c.top) - 10;
+    const target = el.scrollTop + (r.top - c.top) - 78;   // 고정 헤더(70px)에 질문이 가리지 않게
     const max = Math.max(0, el.scrollHeight - el.clientHeight);
     el.scrollTop = Math.max(0, Math.min(max, target));
   }
@@ -3473,7 +3473,7 @@ window.__CFG__ = {"version":"6.1.9","presets":[{"id":"free","emoji":"🛡️","l
       if(!sc || !msgNode) return;
       const r = msgNode.getBoundingClientRect(), c = sc.getBoundingClientRect();
       const max = Math.max(0, sc.scrollHeight - sc.clientHeight);
-      const target = Math.min(max, Math.max(0, sc.scrollTop + (r.top - c.top) - 10));
+      const target = Math.min(max, Math.max(0, sc.scrollTop + (r.top - c.top) - 78));
       if(target > sc.scrollTop + 0.5) sc.scrollTop = target;    // 올라가진 않고, 필요할 때만 따라간다
     };
     const finish = ()=>{
