@@ -3318,8 +3318,22 @@
       if (byKind["md"]) add("MD 구조", /^#\s/m.test(byKind["md"].text) && byKind["md"].text.length > 200, "제목·본문");
       return checks;
     }
+    /* 공개 파일에 개인정보를 실어 내보내지 않는다 — 이름·메일·전화·계좌는 '창작자'와 자리표시자로. */
+    function scrubModel(m) {
+      function sc(t) {
+        return String(t == null ? "" : t)
+          .replace(/장평세|김하늘/g, "창작자")
+          .replace(/[\w.+-]+@[\w.-]+\.[A-Za-z]{2,}/g, "[메일]")
+          .replace(/\b01[016789][-\s]?\d{3,4}[-\s]?\d{4}\b/g, "[연락처]")
+          .replace(/\b\d{2,6}-\d{2,6}-\d{4,8}\b/g, "[계좌]");
+      }
+      m.title = sc(m.title); m.task = sc(m.task); m.rights = sc(m.rights);
+      (m.meta || []).forEach(function (r) { r.v = sc(r.v); });
+      (m.sections || []).forEach(function (sec) { sec.title = sc(sec.title); sec.text = sc(sec.text); });
+      return m;
+    }
     function buildPackage(run) {
-      var m = pkgSections(run);
+      var m = scrubModel(pkgSections(run));
       var stamp = ymd(new Date()).replace(/-/g, "") + "-" + hhmm(new Date()).replace(":", "");
       var md = modelToMd(m), html = modelToHtml(m), docx = modelToDocx(m);
       var files = [
