@@ -315,11 +315,11 @@ body.body-ag .nil-bar{ display:none !important; }
    앱 테마와 섞이지 않도록 본문 바로 아래(별도 오버레이)에 두고, 인쇄에서는
    보고서만 남기고 종이 서식을 그대로 쓴다.
    ══════════════════════════════════════════════════════════════════ */
-#agReport, #agPng, #agPack{
+#agReport, #agPng, #agPack, #agAff{
   position:fixed; inset:0; z-index:97; display:none; flex-direction:column;
   background:#F1F2F4; color:#16233A;
 }
-#agReport.on, #agPng.on, #agPack.on{ display:flex; }
+#agReport.on, #agPng.on, #agPack.on, #agAff.on{ display:flex; }
 .agr-bar{
   flex:0 0 auto; display:flex; align-items:center; gap:7px; flex-wrap:wrap;
   padding:calc(8px + env(safe-area-inset-top)) 12px 8px;
