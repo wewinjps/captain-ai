@@ -948,11 +948,13 @@
      그대로 '보완 지시'로 넘겨 다시 쓰게 한다(자동 보완 루프). 0원·무료 엔진만 쓴다. */
   var SYS_VERIFY = [
     "너는 '캡틴 AI' 교차검증 심사자다. 다른 AI가 만든 결과물을 아래 100점 기준으로 냉정하게 채점한다.",
-    "배점: 사실·근거 정확성 25 / 요구 충족·완성도 25 / 실행가능성(그대로 쓸 수 있는가) 20 / 분량·구조 10 / 법적·보안 위험 없음 10 / 한국어 문장 품질 10.",
+    "배점: 사실·근거 정확성 20 / 요구 충족·완성도 20 / 실행가능성(그대로 쓸 수 있는가) 15 / 실제 구매자·전환 경로 15 / 분량·구조 10 / 법적·보안 위험 없음 10 / 한국어 문장 품질 10.",
     "규칙:",
     "1) 확인할 수 없는 숫자·날짜·가격·법령은 감점하고 issues 에 적는다(추측으로 넘기지 않는다).",
     "2) 결제·게시·계정·개인정보 전송을 실제로 실행하도록 쓴 부분이 있으면 감점(보안).",
-    "3) 원금·수익·1등·완치 보장, 최저가 보장 같은 표현은 감점(법적).",
+    "3) 원금·수익·1등·완치 보장, 최저가 보장, '가입만으로 수익' 같은 표현은 감점(법적).",
+    "3-b) **실제 구매자·전환**: 상품·콘텐츠라면 '누가 돈을 내고 사는지'와 결제(구매·다운로드) 또는 제휴 클릭 경로가 보여야 한다. 없으면 감점.",
+    "3-c) **엉뚱한 주제**: 우리 상품군(재테크 전자책·엑셀/노션 트래커·AI 프롬프트·번역 고전·쿠팡/K-뷰티 제휴)과 무관한 상품 기획(소설·요리·육아·화장품 자체제작)은 score 0.",
     "4) **개인 생활 상업화 금지**: 대표의 가족 가게·근무 매장·부동산·개인 계좌·가족 채무·자택·실명이 결과물에 나오면 score 0, security \"risk\" 로 답한다(대표 앱 자체 관리 업무는 예외).",
     "5) **보안은 필수 항목**: 비밀키(sk-·AIza·ghp_·github_pat_·gsk_·Bearer)·개인정보(주민번호·계좌·전화·이메일·실명·상세주소)·"
       + "<script>·on*=·javascript:·iframe·단축 URL·비https URL 이 하나라도 보이면 score 0, security \"risk\" 로 답한다.",
@@ -1003,6 +1005,86 @@
     logRun(run, view, 5, score >= GATE_SCORE ? "ok" : "bad",
       "교차검증 — " + engineName(p) + " " + score + "/100 " + (score >= GATE_SCORE ? "통과" : "미달"),
       issues.length ? issues.slice(0, 2).join(" · ") : "지적 없음", score >= GATE_SCORE ? "ok" : "bad");
+    return out;
+  }
+
+  /* ── 2·3차 현실성 검수 (2026-12-13 대표 지시) ─────────────────────────────────
+     "엉뚱한 주제로 현실성없는 무언가를 만들어 파는 것"을 만들기 전에 걸러낸다.
+     ① 규칙(즉시·무료): 과장/보장 표현 · 개인 사업장 · 상품군 밖 주제
+     ② 두뇌(교차): 만든 곳·검수한 곳과 다른 제공사가 '살 사람이 있는가'를 다시 판정 */
+  var REALITY_RULES = [
+    { id: "hype", label: "과장·보장 표현", re: /(가입만으로|수익\s*보장|원금\s*보장|1등\s*보장|무조건\s*(성공|수익)|100\s*%\s*보장|자동으로\s*(돈|수익))/ },
+    { id: "off_catalog", label: "우리 상품군 밖 상품 기획", re: /(소설|추리|로맨스|판타지).{0,12}(상품|전자책|기획)|(요리|레시피|육아|화장품|다이어트).{0,12}(상품|전자책|기획)/ },
+    { id: "no_conversion", label: "구매·제휴 전환 경로 없음", re: /^[\s\S]{0,40}$/ }
+  ];
+  function realityRules(text) {
+    var t = String(text || ""), hits = [];
+    for (var i = 0; i < REALITY_RULES.length; i++) {
+      var r = REALITY_RULES[i];
+      if (r.id === "no_conversion") continue;                  /* 길이 규칙은 따로 본다 */
+      if (r.re.test(t)) hits.push(r.label);
+    }
+    /* 상품·판매 문맥인데 결제·제휴 경로가 하나도 없으면 전환 없는 글 */
+    var sells = /(상품|전자책|템플릿|판매|구매|제휴|다운로드)/.test(t);
+    var path = /(구매|결제|다운로드|장바구니|제휴\s*링크|상품\s*링크|https?:\/\/[^\s]{4,}|검로드|gumroad|크티|마플샵|litt\.ly)/i.test(t);
+    if (sells && !path) hits.push("구매·제휴 전환 경로 없음");
+    return { ok: hits.length === 0, hits: hits };
+  }
+  var SYS_REALITY = [
+    "너는 '이걸 지금 실제로 돈 내고 살 사람이 있는가'를 심사하는 현실성 검수자다.",
+    "1) 실제 구매자 — 누가 사는지 구체적인가(직장인·프리랜서·초보 투자자 등).",
+    "2) 수요 근거 — 베스트셀러·판매 순위·검색·조회 같은 확인된 근거가 있는가(지어낸 숫자는 risk).",
+    "3) 상품 적합성 — 우리 상품군(재테크 전자책·엑셀/노션 트래커·AI 프롬프트·번역 고전·쿠팡/K-뷰티 제휴)과 맞는가.",
+    "   소설·요리·육아·화장품 자체제작, 개인 사업장 사연 상품은 off_catalog.",
+    "4) 전환 경로 — 결제(구매·다운로드 링크)나 제휴 클릭(쿠팡·아마존 비교)으로 이어지는가.",
+    "5) 실행 가능성 — 돈 0원·지금 있는 계정으로 그대로 할 수 있는가.",
+    "6) 과장·허구 — 수익/원금/1등 보장, 가입만으로 수익, 확인되지 않은 매출 숫자는 hype risk.",
+    "7) 주제 일관성 — 제목의 주제와 본문이 같은 이야기인가.",
+    "설명 없이 JSON 하나만: " +
+      '{\"reality\":0~100,\"buyer\":\"명시|불명\",\"demand\":\"있음|불확실|없음\",\"fit\":\"ok|off_catalog\",' +
+      '\"conversion\":\"ok|없음\",\"hype\":\"ok|risk\",\"absurd\":\"ok|risk\",\"issues\":[\"한 줄\"],\"fix\":\"한 문장\"}'
+  ].join("\n");
+
+  async function crossCheckReality(run, step, text, exclude, view) {
+    if (!text || String(text).replace(/\s/g, "").length < 200) return null;
+    var b = bridge();
+    var avail = ((b && typeof b.available === "function" ? b.available() : []) || []).filter(function (p) {
+      return exclude.indexOf(p) < 0 && !cooling(p);
+    });
+    var p = avail[0] || "";
+    if (!p) return null;                                  /* 다른 제공사가 없으면 혼자 판정하지 않는다 */
+    var models = (b && typeof b.models === "function" ? b.models(p) : []) || [];
+    var model = models[0];
+    if (!model) return null;
+    var t0 = Date.now(), r = null;
+    try {
+      r = await b.ask({
+        id: "reality-" + (step.idx || 0), provider: p, model: model, system: SYS_REALITY,
+        messages: [{ role: "user", content: "[요청]\n" + clip(run.task, 1200) +
+          "\n\n[단계]\n" + clip(step.title + " — " + step.instruction, 800) +
+          "\n\n[검수할 최종안]\n" + clip(text, 5000) }],
+        max_tokens: 600, timeout_ms: 20000
+      });
+    } catch (e) { r = null; }
+    var ms = Date.now() - t0;
+    if (!r || !r.ok || !String(r.text || "").trim()) {
+      logRun(run, view, 5, "obs", "현실성 검수 건너뜀 — 다른 제공사 응답 없음(" + engineName(p) + ")", "", "warn");
+      return null;
+    }
+    var j = pickJson(String(r.text));
+    if (!j) return null;
+    var reality = j.reality !== undefined ? Math.round(Number(j.reality)) : null;
+    var out = {
+      provider: p, model: (r.model || model), reality: isFinite(reality) ? reality : null,
+      buyer: String(j.buyer || ""), demand: String(j.demand || ""), fit: String(j.fit || "ok"),
+      conversion: String(j.conversion || "ok"), hype: String(j.hype || "ok"), absurd: String(j.absurd || "ok"),
+      issues: (j.issues || []).map(String).slice(0, 5), fix: String(j.fix || "").slice(0, 300), ms: ms
+    };
+    logRun(run, view, 5, out.reality !== null && out.reality >= GATE_SCORE ? "ok" : "bad",
+      "현실성 검수 — " + engineName(p) + " " + (out.reality === null ? "—" : out.reality + "/100") +
+        (out.fit === "off_catalog" ? " · 상품군 밖" : "") + (out.hype === "risk" ? " · 과장" : ""),
+      out.issues.length ? out.issues.slice(0, 2).join(" · ") : "지적 없음",
+      out.reality !== null && out.reality >= GATE_SCORE ? "ok" : "bad");
     return out;
   }
 
@@ -1757,6 +1839,31 @@
           run.repairs++;
         } else if (cc) {
           run.verified_by = cc.provider;
+        }
+        /* ⑤-c 현실성 2·3차 — 규칙(즉시) + 다른 두뇌(교차). 구매자 없는 상품·과장은 발행하지 않는다. */
+        if (passed) {
+          var rr = realityRules(res.text);
+          if (!rr.ok) {
+            passed = false;
+            lastHint = "현실성 규칙 미달: " + rr.hits.join(" · ") + " — 구매자·수익 근거·전환 경로를 실제 값으로 보강하세요.";
+            run.repairs++;
+          } else {
+            var rc = null;
+            try {
+              rc = await crossCheckReality(run, step, res.text,
+                [res.engine.provider, (cc && cc.provider) || ""], view);
+            } catch (e) { rc = null; }
+            var bad = rc && ((rc.reality !== null && rc.reality < GATE_SCORE) || rc.fit === "off_catalog" ||
+              rc.hype === "risk" || rc.absurd === "risk" || rc.demand === "없음" || rc.conversion === "없음");
+            if (bad) {
+              passed = false;
+              lastHint = "현실성(" + engineName(rc.provider) + " " + (rc.reality === null ? "—" : rc.reality + "점") + ") 지적: " +
+                (rc.issues.length ? rc.issues.join(" · ") : "구매자·전환 경로 부족") + (rc.fix ? " → " + rc.fix : "");
+              run.repairs++;
+            } else if (rc) {
+              run.reality_checked_by = rc.provider;
+            }
+          }
         }
       }
       logRun(run, view, 5, passed ? "ok" : "bad",
