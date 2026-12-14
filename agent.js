@@ -138,6 +138,22 @@
       .catch(function () {});
   } catch (e) {}
 
+  /* ═════════ 💰 구매 전환 · 검색 색인 규칙 — 새 상품·광고·랜딩을 만들 때 항상 함께 (2026-12-14 대표 지시)
+     "그에 맞게 광고제작이 되서 구매충동까지 이어지게 다 설계해" · "차후 생성되는 모든것까지"
+     · 이 블록은 저장소(localStorage)가 아니라 코드에 박혀 있어 지워지지 않는다 — 모든 AI 호출 system 에 들어간다. */
+  var COMMERCE_RULES = [
+    "[💰 구매 전환·검색 색인 — 상품·광고·랜딩·가이드를 만들면 예외 없이 함께 만든다]",
+    "1) 검색 제목·설명: 검색 결과에 뜨는 문장 자체를 광고 카피로 쓴다. 제목 60자 안팠에 '대상 고민 + 결과 + 가격/형태', 설명 150자 안팠에 '무엇이 들어있는지 3가지 + 받는 방법'. 과장·보장 금지.",
+    "2) 첫 화면 상단 광고 블록: ① 고객 고민을 찍는 헤드라인 ② 얻게 되는 결과 3가지(체크리스트) ③ 가격 대비 가치 + 신뢰 3줄(받는 방법·환불 기준·개인정보 미수집).",
+    "3) 1클릭 구매: 「지금 바로 구매하기 · <가격> →」 버튼을 첫 화면 상단과 모바일 하단 고정 바 두 곳에 둔다. 누르면 실제 판매처 결제 화면으로 바로 이동해야 한다.",
+    "4) 구매 링크는 확인된 실주소만 쓴다(Gumroad / 크티 / 부크크 / 그로블 / 유페이퍼 / 쿠팡파트너스 / 아마존). 죽은 링크·'준비중' 문구 금지. 가격은 판매처 표기 그대로.",
+    "5) Schema.org: Product/Book/SoftwareApplication + Offer(url·price·priceCurrency·availability InStock·seller) 를 실제 값으로 넣는다. 가격·URL은 페이지와 글자까지 같아야 한다.",
+    "6) 색인: 새 페이지는 sitemap.xml 에 넣고 IndexNow(api.indexnow.org) 로 실시간 핑한다. 나이트호크 회차(scripts/seo_commerce.py)가 이 6가지를 자동으로 다시 적용한다.",
+    "7) 새 상품을 만들었으면 data/purchase-catalog.json 에 등록한다 — 그 파일이 페이지·광고카피·Offer·사이트맵의 단일 출처다. 수익·성과 보장 문구는 0건."
+  ].join("\n");
+
+  function commerceBlock() { return COMMERCE_RULES; }
+
   function vaultBlock() {
     var L = ["[장기 기억 긁고 — 항상 지킨다]"];
     Vault.rules().slice(0, 12).forEach(function (r, i) { L.push((i + 1) + ". " + r); });
@@ -146,6 +162,7 @@
     var lr = Vault.learned().slice(0, 5);
     if (lr.length) L.push("[사용자가 알려준 규칙] " + lr.map(function (x) { return x.rule; }).join(" / "));
     L.push(divisionBlock());
+    L.push(commerceBlock());
     return L.join("\n");
   }
 
