@@ -7702,6 +7702,7 @@ function sha256(ascii) {
 </script>
 <script src="icon-install.js?v=20261212c" defer></script>
 <script src="agent.js?v=20261213v18" defer></script>
+<script src="hub.js?v=20261214b" defer></script>
 <script>
 /* 2026-12-12 — 나이트호크 공장 엔진 상태를 읽어 캡틴 AI가 같은 무료 엔진 순서로 돌게 한다.
    키는 이 파일에 없다(0건). 연결 상태만 읽고, 실패하면 조용히 기본 체인으로 돈다. */
@@ -7761,6 +7762,8 @@ function sha256(ascii) {
 .nhs-compose .nhs-note{max-width:1240px;margin:8px auto 0;font-size:11.5px;color:#8FA0B8;min-height:14px}
 .nhs-compose .nhs-quick{max-width:1240px;margin:8px auto 0;display:flex;flex-wrap:wrap;gap:7px}
 .nhs-compose .nhs-quick button{font-size:12px;padding:6px 10px;border-radius:999px;border:1px solid rgba(255,255,255,.16);background:#16263D;color:#D8E2EE;cursor:pointer}
+.nhs-wrap.hub-on{display:block;max-width:none;height:100%}
+.nhs-hub-host{height:100%;min-height:calc(100vh - 210px)}
 @media (max-width:900px){
   .nhs-wrap{grid-template-columns:1fr;gap:12px}
   .nhs-body{padding:12px 12px 8px}
@@ -7984,6 +7987,9 @@ function sha256(ascii) {
 
   function lockView() {
     wrap.replaceChildren();
+    wrap.classList.remove("hub-on");
+    var comp = document.getElementById("nhsCompose");
+    if (comp) comp.style.display = "";
     var box = el("div", "nhs-card nhs-lockview");
     box.appendChild(el("div", "nhs-lockicon", "🔒"));
     box.appendChild(el("h2", null, "나이트호크는 별도 공간입니다"));
@@ -8026,6 +8032,41 @@ function sha256(ascii) {
 
   function spaceView() {
     wrap.replaceChildren();
+    var comp = document.getElementById("nhsCompose");
+    /* 2026-12-14 대표 지시: 4곳을 같은 3공간(지시·가동·결과)으로 통일.
+       잠금을 풀면 나이트 공간 전체가 허브가 된다 — 카드 나열 대신 같은 구조·같은 결과 상세 열람. */
+    if (window.HUB && typeof window.HUB.embed === "function") {
+      wrap.classList.add("hub-on");
+      if (comp) comp.style.display = "none";
+      var host = el("div", "nhs-hub-host");
+      wrap.appendChild(host);
+      window.HUB.embed(host, {
+        app: "night",
+        send: function (text, now) {
+          var q = readLS(QK, []); if (!Array.isArray(q)) q = [];
+          var item = { id: "q" + Date.now(), task: text, status: "wait", at: new Date().toISOString() };
+          q.unshift(item); writeLS(QK, q.slice(0, 30));
+          if (now && window.CaptainAgent && typeof window.CaptainAgent.run === "function") {
+            item.status = "run"; writeLS(QK, q.slice(0, 30));
+            window.CaptainAgent.run(text).then(function (res) {
+              var qq = (readLS(QK, []) || []).map(function (o) {
+                if (o.id !== item.id) return o;
+                o.status = "done";
+                o.score = res && res.summary ? res.summary.score : null;
+                o.result = res && res.text ? String(res.text).replace(/[#>*`]/g, "").replace(/\s+/g, " ").trim().slice(0, 600) : "";
+                return o;
+              });
+              writeLS(QK, qq.slice(0, 30));
+            }).catch(function () {});
+            return "전송됨 — 캡틴이 실행 중(업무 큐에 기록)";
+          }
+          return "전송됨 — 별도 업무 큐에 넣었습니다";
+        }
+      });
+      return;
+    }
+    wrap.classList.remove("hub-on");
+    if (comp) comp.style.display = "";
     /* 0) 🛒 주력 트랙 — 쿠팡파트너스 · 동종 제휴 (대표 지시 2026-12-13: 주력 최상단) */
     var aff = el("div", "nhs-card");
     var affh = el("h3", null, "🛒 주력 — 쿠팡파트너스 · 제휴(알리·아마존·StyleKorean·Awin·링크프라이스)");
