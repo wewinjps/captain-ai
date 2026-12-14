@@ -3193,6 +3193,23 @@
         if (dt && dt.files && dt.files.length) attFiles(dt.files);
       });
       var chips = el("div", "ag-chips");
+      /* ⚡ 수동 요청 — 2026-12-14 대표 지시: "기능이 기본 자동화가 다 되는 형식이고 예외로 내가 수동요청기능도 추가하라"
+         기본은 무인 회차·자가복구·상한 확인이 자동으로 돈다. 이 버튼은 대표가 직접 넣는 예외 요청용 틀을 채운다. */
+      var mnBar = el("div", "ag-mnbar");
+      var mnPill = el("span", "ag-mnpill");
+      mnPill.innerHTML = "🤖 기본 자동화 가동중";
+      var mnHint = el("span", "ag-mnhint", "자동으로 돌고 있습니다 — 예외만 ⚡ 수동 요청");
+      var mnBtn = el("button", "ag-mnbtn", "⚡ 수동 요청");
+      mnBtn.type = "button"; mnBtn.id = "agManual";
+      mnBtn.setAttribute("title", "기본 자동화는 그대로 두고, 이 건만 지금 처리하도록 요청합니다");
+      mnBtn.addEventListener("click", function () {
+        var tpl = "⚡ 수동 요청(예외) — 기본 자동화는 그대로 두고 이 건만 지금 처리\n· 대상: (트랙·섹터나 앱 이름)\n· 요청 내용: ";
+        refs.input.value = tpl;
+        refs.input.focus();
+        try { refs.input.setSelectionRange(tpl.length, tpl.length); } catch (e) {}
+      });
+      mnBar.appendChild(mnPill); mnBar.appendChild(mnHint); mnBar.appendChild(mnBtn);
+      task.appendChild(mnBar);
       EXAMPLES.forEach(function (ex) {
         var c = el("button", "ag-chip", ex);
         c.type = "button";

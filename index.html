@@ -768,7 +768,7 @@ window.__CFG__ = {"version":"6.1.9","presets":[{"id":"free","emoji":"🛡️","l
 <link rel="icon" type="image/png" sizes="512x512" href="icons/icon-512.png?v=20261212c">
 <link rel="apple-touch-icon" sizes="180x180" href="icons/apple-touch-icon-180.png?v=20261212c">
 <!-- 자율 에이전트(6단계 루프) 화면 스타일 -->
-<link rel="stylesheet" href="agent.css?v=20261213v7">
+<link rel="stylesheet" href="agent.css?v=20261214a">
 </head>
 <body>
 
@@ -7701,8 +7701,8 @@ function sha256(ascii) {
   });
 </script>
 <script src="icon-install.js?v=20261212c" defer></script>
-<script src="agent.js?v=20261213v18" defer></script>
-<script src="hub.js?v=20261214b" defer></script>
+<script src="agent.js?v=20261214a" defer></script>
+<script src="hub.js?v=20261214c" defer></script>
 <script>
 /* 2026-12-12 — 나이트호크 공장 엔진 상태를 읽어 캡틴 AI가 같은 무료 엔진 순서로 돌게 한다.
    키는 이 파일에 없다(0건). 연결 상태만 읽고, 실패하면 조용히 기본 체인으로 돈다. */
@@ -7741,6 +7741,12 @@ function sha256(ascii) {
 <style id="nhsCss">
 .nhs{position:fixed;inset:0;z-index:96;display:none;flex-direction:column;background:#0B1220;color:#E8EEF6}
 .nhs.on{display:flex}
+/* 2026-12-14: 나이트 공간이 열리면 설치 띠·허브 중복 헤더가 화면을 가리지 않게 */
+body.nhs-open .nil-bar{display:none!important}
+.nhs-hub-host .hub-bar{display:none}
+.nhs-hub-host .hub-tabs{padding-top:10px}
+.nhs-hub-host .hub.embed{height:auto;min-height:100%}
+.nhs-hub-host .hub.embed .hub-body{overflow:visible}
 .nhs-bar{flex:0 0 auto;display:flex;align-items:center;gap:10px;padding:calc(12px + env(safe-area-inset-top)) 18px 12px;border-bottom:1px solid rgba(255,255,255,.1);background:#0E1B2E}
 .nhs-bar b{font-size:16px}.nhs-bar .sub{font-size:12px;color:#93A4BD;margin-left:2px}
 .nhs-lock{margin-left:auto;display:flex;gap:6px;align-items:center}
@@ -7975,8 +7981,15 @@ function sha256(ascii) {
       });
     }
   }
-  function open() { ensure(); var n = document.getElementById("nhSpace"); n.hidden = false; n.classList.add("on"); render(); }
-  function close() { var n = document.getElementById("nhSpace"); if (n) { n.classList.remove("on"); n.hidden = true; } }
+  function open() {
+    ensure(); var n = document.getElementById("nhSpace"); n.hidden = false; n.classList.add("on");
+    /* 2026-12-14: 나이트 공간을 열면 설치 띠·시작 스플래시·에이전트 창을 덮어 가리지 않는다 */
+    try { document.body.classList.add("nhs-open"); } catch (e) {}
+    try { var sp = document.getElementById("splash"); if (sp) { sp.classList.add("gone"); setTimeout(function () { try { sp.remove(); } catch (e) {} }, 400); } } catch (e) {}
+    try { if (window.CaptainAgent && window.CaptainAgent.close) window.CaptainAgent.close(); } catch (e) {}
+    render();
+  }
+  function close() { var n = document.getElementById("nhSpace"); if (n) { n.classList.remove("on"); n.hidden = true; } try { document.body.classList.remove("nhs-open"); } catch (e) {} }
   function paintBar() {
     bar.replaceChildren();
     var s = state();
@@ -8471,6 +8484,16 @@ function sha256(ascii) {
     });
   });
   window.NHSPACE = { open: open, close: close, locked: function () { return !state(); }, lock: lock, licOk: licOk };
+
+  /* ?view=night · #night — 폰 홈화면 직통 링크. 열자마자 나이트호크 공간(잠금/해제)이 뜨다. */
+  (function bootNightLink() {
+    function go() {
+      var u, v = "", h = "";
+      try { u = new URL(location.href); v = (u.searchParams.get("view") || "").toLowerCase(); h = (u.hash || "").replace("#", "").toLowerCase(); } catch (e) {}
+      if (v === "night" || v === "nighthawk" || h === "night" || h === "nighthawk") setTimeout(open, 160);
+    }
+    if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", go); else go();
+  })();
 })();
 </script>
 
