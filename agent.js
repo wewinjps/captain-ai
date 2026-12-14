@@ -101,6 +101,43 @@
              addDecision: addDecision, learn: learn, save: save,
              clear: function () { d = { schema: 1, rules: VAULT_RULES.slice(), decisions: [], learned: [], updated_at: new Date().toISOString() }; lsSet(VAULT_KEY, d); } };
   })();
+  /* ═════════ 🧭 업무 분담 규칙 — 4대 주체 동종 카테고리 분담 (2026-12-14 대표 지시) ═════════
+     "그애들 일을 동종카테고리별로 나눠서 업무분담 시키고 … 제재없도록 각사이트맞게 잘 분배"
+     · 이 앱(캡틴)은 자기 칸만 한다. 남의 칸(새벽 생산·나이트 발행)을 대신하지 않는다.
+     · 채널별 하루 상한은 숫자로 외운다 — 넘기면 계정이 죽는다.
+     · 원본: nighthawk-command/data/division.json (같은 내용을 이 저장소 division.json 에 복사해 둔다). */
+  var DIV = null;
+  var DIVISION_STATIC = [
+    "[업무 분담 — 4대 주체]",
+    "· 🦅 새벽(새벽엔진 · GitHub Actions 무인): 대량 생산, 웹 배포(영문 가이드·계산기·POP), 유튜브 4채널, 0원 이벤트 레이더",
+    "· 🤖 믿음(새벽엔진 내부 AI): 주제 선별, 2단 문체 정제, 개인정보·금칙어 0건, 품질 80점 미만 차단, 네이버·티스토리·미디엄 장문",
+    "· 🛰 나이트(나이트호크): 쿠팡·동종 제휴 유입, 디지털 스토어 전환, 고단가 외주·펀딩 (인스타·틱톡·페이스북·스레드·X·핀터레스트)",
+    "· 🦸 캡틴(이 앱): 고객 응대, 앱별 수정안(돈줄스캐너·마트팝 프로·국시집 AI 매니저·선행/가치온/그때우리), 공모전·지원사업 1차 기획서",
+    "[한 채널은 한 주체만 — 남의 채널에 같은 글을 중복 발행하지 않는다]",
+    "[사이트별 하루 상한] Blogger 4(60분) · 페이스북 6(2시간) · 인스타 3(2시간) · 핀터레스트 4(URL 200 확인) · 유튜브 채널당 1 · 네이버/티스토리 3 — 넘기면 계정이 정지된다",
+    "[실명·개인정보·피클 홍보·추천인 미션·불법 매크로 0건 · 0원 원칙]"
+  ].join("\n");
+  function divisionBlock() {
+    var L = [DIVISION_STATIC];
+    try {
+      var a = (DIV && DIV.actors) || [];
+      var me = a.filter(function (x) { return x.key === "captain"; })[0];
+      if (me) L.push("[내 칸 — 캡틴] " + (me.sectors || []).map(function (s) { return s.name; }).join(" / "));
+      var sub = (DIV && DIV.subsectors) || [];
+      var mine = sub.filter(function (s) { return s.owner === "captain"; });
+      if (mine.length) L.push("[내 추가 섹터] " + mine.map(function (s) { return s.name + "(" + s.cadence + ")"; }).join(" / "));
+      var lim = (DIV && DIV.brief_limits) || {};
+      if (lim.facebook) L.push("[확인된 상한] 페이스북 " + lim.facebook.daily + "건/" + lim.facebook.gap_min + "분 · 인스타 " + (lim.instagram || {}).daily + "건/" + (lim.instagram || {}).gap_min + "분 · Blogger " + (lim.blogger || {}).daily + "건");
+    } catch (e) {}
+    return L.join("\n");
+  }
+  try {
+    fetch("division.json?t=" + Date.now(), { cache: "no-store" })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (d) { if (d && d.actors) DIV = d; })
+      .catch(function () {});
+  } catch (e) {}
+
   function vaultBlock() {
     var L = ["[장기 기억 긁고 — 항상 지킨다]"];
     Vault.rules().slice(0, 12).forEach(function (r, i) { L.push((i + 1) + ". " + r); });
@@ -108,6 +145,7 @@
     if (dec.length) L.push("[최근 확정 결정] " + dec.map(function (x) { return x.goal; }).join(" / "));
     var lr = Vault.learned().slice(0, 5);
     if (lr.length) L.push("[사용자가 알려준 규칙] " + lr.map(function (x) { return x.rule; }).join(" / "));
+    L.push(divisionBlock());
     return L.join("\n");
   }
 

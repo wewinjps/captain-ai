@@ -865,6 +865,7 @@ window.__CFG__ = {"version":"6.1.9","presets":[{"id":"free","emoji":"🛡️","l
       <button class="icon-btn" id="agentBtn" type="button" aria-label="자율 에이전트 화면 전환" title="🤖 자율 에이전트 — 이 앱의 기본 화면(6단계로 스스로 끝까지)">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="7.5" width="16" height="12.5" rx="4.2"/><path d="M12 4.6v2.9"/><circle cx="12" cy="3.6" r="1.3"/><path d="M9.2 12.6v1.7M14.8 12.6v1.7"/><path d="M9.6 17.2h4.8"/></svg>
       </button>
+      <button class="icon-btn" id="perfSpaceBtn" type="button" aria-label="실적 보고 열기" title="📊 실적 — 이전 한 일 / 오늘 한 일 · 4대 주체별"><span aria-hidden="true" style="font-size:15px">📊</span></button>
       <button class="icon-btn" id="nhSpaceBtn" type="button" aria-label="나이트호크 별도 공간 열기" title="🦅 나이트호크 — 캡틴과 별개로 도는 무인 자동화 공간 (Pro · 잠금)"><span aria-hidden="true" style="font-size:15px">🦅</span></button>
       <button class="icon-btn tts-btn" id="ttsToggle" type="button" aria-label="답변 음성 읽기 켜짐 · 끄기" aria-pressed="true" title="답변 음성 읽기 켜기·끄기"><span id="ttsIco" aria-hidden="true">🔊</span></button>
       <button class="icon-btn" id="newChatTop" type="button" aria-label="새 대화">
@@ -7739,14 +7740,41 @@ function sha256(ascii) {
 <style id="nhsCss">
 .nhs{position:fixed;inset:0;z-index:96;display:none;flex-direction:column;background:#0B1220;color:#E8EEF6}
 .nhs.on{display:flex}
-.nhs-bar{flex:0 0 auto;display:flex;align-items:center;gap:8px;padding:calc(10px + env(safe-area-inset-top)) 14px 10px;border-bottom:1px solid rgba(255,255,255,.1);background:#0E1B2E}
-.nhs-bar b{font-size:14px}.nhs-bar .sub{font-size:11px;color:#93A4BD;margin-left:2px}
+.nhs-bar{flex:0 0 auto;display:flex;align-items:center;gap:10px;padding:calc(12px + env(safe-area-inset-top)) 18px 12px;border-bottom:1px solid rgba(255,255,255,.1);background:#0E1B2E}
+.nhs-bar b{font-size:16px}.nhs-bar .sub{font-size:12px;color:#93A4BD;margin-left:2px}
 .nhs-lock{margin-left:auto;display:flex;gap:6px;align-items:center}
 .nhs-pill{font-size:11px;padding:3px 8px;border-radius:999px;background:rgba(201,162,39,.16);color:#E7C66A;border:1px solid rgba(201,162,39,.45)}
 .nhs-pill.ok{background:rgba(56,189,120,.16);color:#7FE0A8;border-color:rgba(56,189,120,.4)}
 .nhs-x{background:#16263D;color:#D8E2EE;border:1px solid rgba(255,255,255,.14);border-radius:9px;height:32px;padding:0 10px;font-size:12px}
-.nhs-body{flex:1;min-height:0;overflow:auto;padding:16px 14px 40px;display:flex;justify-content:center}
-.nhs-wrap{width:100%;max-width:780px;display:flex;flex-direction:column;gap:12px}
+/* 2026-12-14 대표 지시: "나이트에 지시하는 공간 답답해 — 일반창처럼 크게"
+   · 본문은 화면 전체를 쓰고, 넓은 화면에서는 카드 2열로 나눠 스크롤을 줄인다.
+   · 맨 아래에 일반 채팅창과 같은 큰 입력창(지시 바)을 고정한다. */
+.nhs-body{flex:1;min-height:0;overflow:auto;padding:14px 18px 10px;display:flex;justify-content:center}
+.nhs-wrap{width:100%;max-width:1240px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;align-items:start;align-content:start}
+.nhs-wrap>*{min-width:0}
+.nhs-compose{flex:0 0 auto;border-top:1px solid rgba(255,255,255,.1);background:#0E1B2E;padding:10px 18px calc(10px + env(safe-area-inset-bottom))}
+.nhs-compose .nhs-crow{display:flex;gap:10px;align-items:stretch;width:100%;max-width:1240px;margin:0 auto}
+.nhs-compose textarea{flex:1;min-width:0;min-height:84px;max-height:34vh;resize:vertical;border-radius:14px;border:1px solid rgba(255,255,255,.18);background:#0B1220;color:#E8EEF6;padding:12px 14px;font-size:15px;line-height:1.6;font-family:inherit}
+.nhs-compose textarea:focus{outline:none;border-color:rgba(201,162,39,.7)}
+.nhs-compose .nhs-cbtns{display:flex;flex-direction:column;gap:8px;justify-content:flex-end}
+.nhs-compose .nhs-btn{min-width:132px;height:44px}
+.nhs-compose .nhs-note{max-width:1240px;margin:8px auto 0;font-size:11.5px;color:#8FA0B8;min-height:14px}
+.nhs-compose .nhs-quick{max-width:1240px;margin:8px auto 0;display:flex;flex-wrap:wrap;gap:7px}
+.nhs-compose .nhs-quick button{font-size:12px;padding:6px 10px;border-radius:999px;border:1px solid rgba(255,255,255,.16);background:#16263D;color:#D8E2EE;cursor:pointer}
+@media (max-width:900px){
+  .nhs-wrap{grid-template-columns:1fr;gap:12px}
+  .nhs-body{padding:12px 12px 8px}
+  .nhs-compose{padding:8px 12px calc(10px + env(safe-area-inset-bottom))}
+  .nhs-compose .nhs-crow{flex-direction:column;gap:8px}
+  .nhs-compose textarea{min-height:96px;font-size:16px}
+  .nhs-compose .nhs-cbtns{flex-direction:row}
+  .nhs-compose .nhs-btn{flex:1;min-width:0;height:46px}
+  .nhs-compose .nhs-quick{flex-wrap:nowrap;overflow-x:auto;padding-bottom:2px;-webkit-overflow-scrolling:touch}
+  .nhs-compose .nhs-quick button{white-space:nowrap;flex:0 0 auto}
+  .nhs-compose .nhs-note{margin-top:6px;font-size:11px}
+  .nhs-bar b{font-size:15px}.nhs-bar .sub{display:none}
+}
+@media (min-width:1280px){.nhs-wrap{max-width:1400px}}
 .nhs-card{background:#111B2C;border:1px solid rgba(255,255,255,.09);border-radius:14px;padding:16px}
 .nhs-card h3{margin:0 0 8px;font-size:14px}
 .nhs-card p{margin:6px 0;font-size:12.5px;color:#B9C6D8;line-height:1.6}
@@ -7778,11 +7806,23 @@ function sha256(ascii) {
 
 <section class="nhs" id="nhSpace" aria-label="나이트호크 별도 공간" hidden>
   <div class="nhs-bar">
-    <b>🦅 나이트호크</b><span class="sub">캡틴과 별개로 도는 무인 자동화</span>
+    <b>🦅 나이트호크</b><span class="sub">캡틴이 나이트에게 지시하고, 실행·보고를 같은 화면에서 봅니다</span>
     <div class="nhs-lock" id="nhsLockBar"></div>
     <button class="nhs-x" id="nhsClose" type="button">닫기</button>
   </div>
   <div class="nhs-body"><div class="nhs-wrap" id="nhsWrap"></div></div>
+  <!-- 일반 채팅창과 같은 큰 지시 입력창 — 화면 아래에 고정(2026-12-14) -->
+  <form class="nhs-compose" id="nhsCompose" autocomplete="off">
+    <div class="nhs-crow">
+      <textarea id="nhsCmd" rows="3" maxlength="2000" placeholder="나이트에게 지시할 일을 적으세요. 예) 오늘 남은 상한 안에서 쿠팡 제휴 카드 3건 만들고, 인스타·틱톡 순서까지 정해줘"></textarea>
+      <div class="nhs-cbtns">
+        <button class="nhs-btn" id="nhsCmdSend" type="button">지시 보내기</button>
+        <button class="nhs-btn ghost" id="nhsCmdRun" type="button">지시 + 바로 실행</button>
+      </div>
+    </div>
+    <div class="nhs-quick" id="nhsQuick"></div>
+    <div class="nhs-note" id="nhsCmdNote">Ctrl/⌘+Enter 로 보내기 · 지시는 이 기기의 별도 업무 큐에 쌓이고, [바로 실행]은 캡틴 에이전트가 그 자리에서 돌립니다.</div>
+  </form>
 </section>
 
 <script>
@@ -7882,11 +7922,55 @@ function sha256(ascii) {
 
   /* ── 화면 ── */
   var wrap = null, bar = null;
+  var cmdHandler = null;      /* spaceView 가 붙인다 — 지시 바는 화면이 그려지기 전에도 동작해야 한다 */
+  var QUICK = [
+    "오늘 회차 현황과 남은 상한을 표로 정리해줘",
+    "오늘 남은 상한 안에서 쿠팡 제휴 카드 3건 만들고 인스타·틱톡 순서까지 정해줘",
+    "분야 연쇄에서 끊긴 곳과 다음 회차에 이어서 할 일을 정리해줘",
+    "피클 인계함(로그인·캡챠)에 남은 건만 뽑아 지시서로 만들어줘"
+  ];
   function ensure() {
     if (wrap) return;
     wrap = document.getElementById("nhsWrap");
     bar = document.getElementById("nhsLockBar");
     document.getElementById("nhsClose").addEventListener("click", close);
+
+    /* 지시 바 — 일반 채팅창처럼 크게. 전송/바로 실행은 큐에 넣고 spaceView 가 있으면 그쪽이 실행한다. */
+    var cmd = document.getElementById("nhsCmd");
+    var send = document.getElementById("nhsCmdSend");
+    var runNow = document.getElementById("nhsCmdRun");
+    var note = document.getElementById("nhsCmdNote");
+    var quick = document.getElementById("nhsQuick");
+    function fire(now) {
+      if (!state()) { note.textContent = "먼저 PIN(100458) 또는 라이선스로 잠금을 풀어 주세요."; return; }
+      var t = String(cmd.value || "").trim();
+      if (!t) { note.textContent = "지시할 내용을 먼저 적어 주세요."; cmd.focus(); return; }
+      var q = readLS(QK, []); if (!Array.isArray(q)) q = [];
+      var item = { id: "q" + Date.now(), task: t, status: "wait", at: new Date().toISOString() };
+      q.unshift(item); writeLS(QK, q.slice(0, 30));
+      if (cmdHandler) { try { cmdHandler(item, !!now); } catch (e) {} }
+      note.textContent = now ? "지시를 넣고 바로 실행을 시작했습니다 — 아래 업무 큐에서 결과를 확인하세요."
+                            : "지시를 별도 업무 큐에 넣었습니다 — 아래 [▶]를 누르면 캡틴이 실행합니다.";
+      cmd.value = "";
+      render();
+    }
+    if (send && !send.__bound) {
+      send.__bound = true;
+      send.addEventListener("click", function () { fire(false); });
+      runNow.addEventListener("click", function () { fire(true); });
+      cmd.addEventListener("keydown", function (e) {
+        if ((e.ctrlKey || e.metaKey) && e.key === "Enter") { e.preventDefault(); fire(false); }
+      });
+    }
+    if (quick && !quick.__filled) {
+      quick.__filled = true;
+      QUICK.forEach(function (t) {
+        var b = el("button", null, esc(t.length > 26 ? t.slice(0, 26) + "…" : t)); b.type = "button";
+        b.title = t;
+        b.addEventListener("click", function () { cmd.value = t; cmd.focus(); });
+        quick.appendChild(b);
+      });
+    }
   }
   function open() { ensure(); var n = document.getElementById("nhSpace"); n.hidden = false; n.classList.add("on"); render(); }
   function close() { var n = document.getElementById("nhSpace"); if (n) { n.classList.remove("on"); n.hidden = true; } }
@@ -8073,6 +8157,12 @@ function sha256(ascii) {
       setQueue(q); qin.value = ""; paintQueue();
     });
     qin.addEventListener("keydown", function (e) { if (e.key === "Enter") { e.preventDefault(); qadd.click(); } });
+
+    /* 아래 큰 지시 바와 연결 — 같은 큐를 쓰고, '바로 실행'이면 그 자리에서 돌린다. */
+    cmdHandler = function (item, now) {
+      paintQueue();
+      if (now) runOne(item.id);
+    };
 
     rb.addEventListener("click", function () {
       rmsg.textContent = "";
@@ -8340,6 +8430,133 @@ function sha256(ascii) {
     });
   });
   window.NHSPACE = { open: open, close: close, locked: function () { return !state(); }, lock: lock, licOk: licOk };
+})();
+</script>
+
+<!-- ══════════════════════════════════════════════════════════════════════════
+     📊 실적 보고 공간 — 「이전 한 일(기존 누적)」과 「오늘 한 일(2026-12-14부터)」,
+     4대 주체(새벽·믿음·나이트·캡틴)별 실적을 한 화면에서 크게 본다.
+     2026-12-14 대표 지시: "실적도 따로 보고하게해 … 이전한일/오늘한일 보고공간"
+     · 읽는 곳: nighthawk-command 의 공개 JSON(data/performance.json · division-of-labor.json).
+       GitHub Pages 가 CORS 를 허용하므로 그대로 읽는다(키·개인정보 없음, 읽기 전용).
+     · 기존 누적은 0으로 지우지 않는다 — 기준선은 한 번 얼려 고정하고 그 위에 오늘부터 더한다.
+     ══════════════════════════════════════════════════════════════════════════ -->
+<style id="perfCss">
+.perf{position:fixed;inset:0;z-index:97;display:none;flex-direction:column;background:#0B1220;color:#E8EEF6}
+.perf.on{display:flex}
+.perf-bar{flex:0 0 auto;display:flex;align-items:center;gap:10px;padding:calc(12px + env(safe-area-inset-top)) 18px 12px;border-bottom:1px solid rgba(255,255,255,.1);background:#0E1B2E}
+.perf-bar b{font-size:16px}.perf-bar .sub{font-size:12px;color:#93A4BD}
+.perf-bar .right{margin-left:auto;display:flex;gap:8px;align-items:center}
+.perf-body{flex:1;min-height:0;overflow:auto;padding:16px 18px 28px}
+.perf-wrap{width:100%;max-width:1240px;margin:0 auto;display:flex;flex-direction:column;gap:14px}
+.perf-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px}
+.perf-card{background:#111B2C;border:1px solid rgba(255,255,255,.09);border-radius:16px;padding:15px 16px}
+.perf-card em{display:block;font-style:normal;font-size:12px;color:#93A4BD}
+.perf-card strong{display:block;font-size:26px;margin:4px 0 2px;letter-spacing:-.3px}
+.perf-card small{font-size:11.5px;color:#7E8DA4;line-height:1.5;display:block}
+.perf-card.hi{border-color:rgba(124,232,176,.35);background:rgba(124,232,176,.07)}
+.perf-tbl{width:100%;border-collapse:collapse;font-size:13px}
+.perf-tbl th,.perf-tbl td{padding:10px 8px;border-bottom:1px solid rgba(255,255,255,.08);text-align:right}
+.perf-tbl th:first-child,.perf-tbl td:first-child{text-align:left}
+.perf-tbl th{font-size:11.5px;color:#93A4BD;font-weight:600}
+.perf-tbl td small{display:block;color:#7E8DA4;font-size:11px;margin-top:2px}
+.perf-metrics{font-size:12px;color:#B9C6D8;line-height:1.6}
+.perf-note{font-size:11.5px;color:#7E8DA4;line-height:1.6}
+.perf-sec h3{margin:0 0 8px;font-size:14.5px}
+.perf-sec{background:#111B2C;border:1px solid rgba(255,255,255,.09);border-radius:16px;padding:14px 16px}
+.perf-chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.perf-chip{font-size:11.5px;padding:4px 9px;border-radius:999px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.1)}
+@media (max-width:900px){.perf-body{padding:12px}.perf-bar .sub{display:none}.perf-tbl{font-size:12px}}
+</style>
+<section class="perf" id="perfSpace" aria-label="실적 보고" hidden>
+  <div class="perf-bar">
+    <b>📊 실적 — 이전 한 일 / 오늘 한 일</b><span class="sub">기존 누적은 지우지 않고 오늘부터 더합니다</span>
+    <div class="right"><span class="nhs-pill" id="perfWhen">불러오는 중</span>
+      <button class="nhs-x" id="perfClose" type="button">닫기</button></div>
+  </div>
+  <div class="perf-body"><div class="perf-wrap" id="perfWrap"></div></div>
+</section>
+<script>
+(function () {
+  "use strict";
+  if (window.PERFSPACE) return;
+  var BASE = "https://wewinjps.github.io/nighthawk-command/data/";
+  var ML = { "생산": "생산", "라이브": "라이브", "게시": "게시", "접수": "접수", "응모": "0원 응모",
+             "완제품": "완제품", "검수": "품질 검수", "완료": "완료", "수익": "수익", "전환": "전환" };
+  function esc(s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); }
+  function num(v) { return (v == null || v === "" || isNaN(Number(v))) ? "—" : Number(v).toLocaleString("ko-KR"); }
+  function stamp(iso) {
+    if (!iso) return "—";
+    try { return new Date(iso).toLocaleString("ko-KR", { timeZone: "Asia/Seoul", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hour12: false }); }
+    catch (e) { return String(iso).slice(0, 16); }
+  }
+  function getJSON(name) {
+    return fetch(BASE + name + "?t=" + Date.now(), { cache: "no-store" })
+      .then(function (r) { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
+      .catch(function () { return null; });
+  }
+  function metrics(m) {
+    var ks = Object.keys(m || {}).filter(function (k) { return Number(m[k]); });
+    if (!ks.length) return '<span class="perf-note">기록 없음</span>';
+    return ks.map(function (k) { return esc(ML[k] || k) + " <b>" + num(m[k]) + "</b>"; }).join(" · ");
+  }
+  function render(perf, divi) {
+    var wrap = document.getElementById("perfWrap"), when = document.getElementById("perfWhen");
+    if (!wrap) return;
+    if (!perf) {
+      wrap.innerHTML = '<div class="perf-sec"><h3>실적 원장을 아직 못 읽었습니다</h3><p class="perf-note">nighthawk-command 의 data/performance.json 이 아직 없거나 배포 전입니다. 무인 회차가 한 번 돌면 채워집니다.</p></div>';
+      if (when) when.textContent = "데이터 대기";
+      return;
+    }
+    var b = perf.baseline || {}, s = perf.since_block || {}, t = perf.total || {}, td = s.today || {};
+    var html = ''
+      + '<div class="perf-cards">'
+      + card("🗂 이전 한 일", num(b.total), esc(String(b.label || "").replace(/^이전 한 일 — /, "")) + " · 기준선 고정 " + esc(stamp(b.frozen_at)), "")
+      + card("🌅 오늘 한 일", num(s.total), esc(s.label || "") + " · 오늘 " + num(td.total) + "건", "hi")
+      + card("Σ 총 누적", num(t.total), "이전 " + num(b.total) + " + 오늘부터 " + num(s.total), "")
+      + card("👥 4대 주체", String((divi && divi.totals && divi.totals.actors) || 4) + "명", "채널 " + num((divi && divi.totals && divi.totals.platforms) || 24) + "곳 · 하루 상한 " + num((divi && divi.totals && divi.totals.daily_capacity) || 73) + "건", "")
+      + "</div>"
+      + '<div class="perf-sec"><h3>주체별 실적 — 캡틴 · 나이트 · 새벽 · 믿음</h3>'
+      + '<table class="perf-tbl"><thead><tr><th>주체</th><th>이전 누적</th><th>오늘부터</th><th>오늘</th><th>총 누적</th><th>지표별</th></tr></thead><tbody>'
+      + (perf.actors || []).map(function (a) {
+        return "<tr><td><b>" + esc(a.emoji + " " + a.name) + "</b><small>" + esc(a.role || "") + "</small></td>" +
+          "<td>" + num(a.baseline) + "</td><td>" + num(a.since) + "</td><td>" + num(a.today) + "</td>" +
+          "<td><b>" + num(a.total) + "</b><small>" + esc(String(a.share)) + "%</small></td>" +
+          '<td class="perf-metrics">' + metrics(a.total_metrics) + "</td></tr>";
+      }).join("")
+      + "</tbody></table>"
+      + '<p class="perf-note" style="margin:10px 0 0">총 누적 = 이전 한 일(2026-12-14 이전 기록을 한 번 얼려 고정) + 오늘 한 일(2026-12-14부터 정비·실행분). '
+      + "수익·전환은 정산 장부가 연결된 날부터 숫자가 붙습니다(지어내지 않음).</p></div>"
+      + (divi ? '<div class="perf-sec"><h3>👥 업무 분담 — 채널당 한 주체</h3>'
+        + (divi.actors || []).map(function (a) {
+          return '<div style="margin:8px 0"><b>' + esc(a.emoji + " " + a.name) + "</b> <span class=\"perf-note\">" + esc(a.role) + "</span>"
+            + '<div class="perf-chips">' + (a.platforms || []).map(function (p) {
+              return '<span class="perf-chip">' + esc(p.label) + " <b>" + (p.daily == null ? "공고별" : (p.used || 0) + "/" + p.daily) + "</b></span>";
+            }).join("") + "</div></div>";
+        }).join("")
+        + '<p class="perf-note" style="margin-top:8px">' + esc(((divi.checks || {}).ok ? "✅ 채널 중복 0 · 안전 상한 초과 0" : "⛔ 검사 위반 " + ((divi.checks || {}).violations || []).length + "건")) + "</p></div>" : "");
+    wrap.innerHTML = html;
+    if (when) when.textContent = "갱신 " + stamp(perf.updated_at);
+  }
+  function card(label, value, sub, cls) {
+    return '<article class="perf-card ' + (cls || "") + '"><em>' + esc(label) + "</em><strong>" + esc(value) + "</strong><small>" + esc(sub) + "</small></article>";
+  }
+  function load() {
+    var when = document.getElementById("perfWhen");
+    if (when) when.textContent = "불러오는 중…";
+    Promise.all([getJSON("performance.json"), getJSON("division-of-labor.json")]).then(function (r) { render(r[0], r[1]); });
+  }
+  function open() {
+    var n = document.getElementById("perfSpace");
+    if (!n) return;
+    n.hidden = false; n.classList.add("on"); load();
+  }
+  function close() { var n = document.getElementById("perfSpace"); if (n) { n.classList.remove("on"); n.hidden = true; } }
+  document.getElementById("perfClose").addEventListener("click", close);
+  document.addEventListener("keydown", function (e) { if (e.key === "Escape") close(); });
+  var b = document.getElementById("perfSpaceBtn");
+  if (b) b.addEventListener("click", open);
+  window.PERFSPACE = { open: open, close: close, load: load };
 })();
 </script>
 
