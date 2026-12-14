@@ -1,7 +1,7 @@
 {
   "name": "나이트 지휘실",
   "short_name": "나이트 지휘실",
-  "description": "캡틴 AI가 나이트호크를 지시하고, 실행·보류·성과를 한 화면에서 보는 관제 지휘실",
+  "description": "대빵 AI가 나이트호크를 지시하고, 실행·보류·성과를 한 화면에서 보는 관제 지휘실",
   "id": "/captain-ai/night.html",
   "start_url": "./night.html",
   "scope": "./",
@@ -41,7 +41,7 @@
   ],
   "shortcuts": [
     {
-      "name": "캡틴 AI 대화",
+      "name": "대빵 AI 대화",
       "short_name": "캡틴",
       "url": "./",
       "icons": [

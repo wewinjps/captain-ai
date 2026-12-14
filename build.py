@@ -41,10 +41,10 @@ with open(os.path.join(HERE, "pwa-direct.js"), encoding="utf-8") as f:
 head_extra = (
     '<meta name="theme-color" content="#FFFFFF">\n'
     '<link rel="manifest" href="manifest.json">\n'
-    '<meta name="application-name" content="캡틴 AI">\n'
+    '<meta name="application-name" content="대빵 AI">\n'
     '<meta name="mobile-web-app-capable" content="yes">\n'
     '<meta name="apple-mobile-web-app-capable" content="yes">\n'
-    '<meta name="apple-mobile-web-app-title" content="캡틴 AI">\n'
+    '<meta name="apple-mobile-web-app-title" content="대빵 AI">\n'
     '<meta name="apple-mobile-web-app-status-bar-style" content="default">\n'
     '<link rel="apple-touch-icon" sizes="180x180" href="icons/apple-touch-icon-180.png">\n'
     '<link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">'
@@ -65,7 +65,7 @@ assert n == 1, f"[favicon] 교체 지점 {n}곳"
 
 # 3) 독립 웹 설정 — 서버가 넣어 주던 초기 데이터(presets·tones)와 실행 설정
 boot = (
-    "<title>캡틴 AI</title>\n"
+    "<title>대빵 AI</title>\n"
     "<script>\n"
     "/* 독립 웹(PWA) 부트스트랩 — 정적 호스팅에는 서버가 없으므로 필요한 값을 페이지에 심는다. */\n"
     "window.__PWA__ = true;\n"
@@ -93,7 +93,7 @@ boot = (
         ensure_ascii=False, separators=(",", ":")) + ";\n"
     "</script>"
 )
-html = once(html, "<title>캡틴 AI</title>", boot, "bootstrap")
+html = once(html, "<title>대빵 AI</title>", boot, "bootstrap")
 
 # 4) Flask 백엔드 대신 브라우저 직결 엔진
 marker = "  /* ===PWA-DIRECT=== (독립 PWA 빌드에서 이 자리에 직접 호출 코드가 들어갑니다) */"

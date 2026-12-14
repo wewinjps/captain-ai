@@ -1,6 +1,6 @@
 {
-  "name": "캡틴 AI",
-  "short_name": "캡틴 AI",
+  "name": "대빵 AI",
+  "short_name": "대빵 AI",
   "description": "일과 아이디어를 대화로 끝까지 처리하는 나만의 AI 비서",
   "id": "/captain-ai/",
   "start_url": "./",
