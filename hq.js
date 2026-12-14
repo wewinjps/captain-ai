@@ -618,6 +618,7 @@
       }
       if (r.code === 401 || r.code === 403) return "실행 요청이 거부됐습니다(HTTP " + r.code + ") — 토큰에 `actions:write` 권한이 필요합니다.\n· 바로 보기: " + actionsUrl();
       if (r.code === 404) return "워크플로를 찾지 못했습니다(" + WF + "). 저장소 이름·권한을 확인해 주세요.";
+      if (r.why === "no-token" || r.code === 0) return "지금은 이 기기에 GitHub 연결이 없어 **원클릭 실행이 나가지 않았습니다**(회차는 정기 스케줄로 계속 돌고 있습니다)." + noTokenHelp();
       return "실행을 띄우지 못했습니다(HTTP " + (r.code || "—") + ")." + noTokenHelp();
     });
   }
