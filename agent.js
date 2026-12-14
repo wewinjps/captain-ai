@@ -149,7 +149,9 @@
     "4) 구매 링크는 확인된 실주소만 쓴다(Gumroad / 크티 / 부크크 / 그로블 / 유페이퍼 / 쿠팡파트너스 / 아마존). 죽은 링크·'준비중' 문구 금지. 가격은 판매처 표기 그대로.",
     "5) Schema.org: Product/Book/SoftwareApplication + Offer(url·price·priceCurrency·availability InStock·seller) 를 실제 값으로 넣는다. 가격·URL은 페이지와 글자까지 같아야 한다.",
     "6) 색인: 새 페이지는 sitemap.xml 에 넣고 IndexNow(api.indexnow.org) 로 실시간 핑한다. 나이트호크 회차(scripts/seo_commerce.py)가 이 6가지를 자동으로 다시 적용한다.",
-    "7) 새 상품을 만들었으면 data/purchase-catalog.json 에 등록한다 — 그 파일이 페이지·광고카피·Offer·사이트맵의 단일 출처다. 수익·성과 보장 문구는 0건."
+    "7) 새 상품을 만들었으면 data/purchase-catalog.json 에 등록한다 — 그 파일이 페이지·광고카피·Offer·사이트맵의 단일 출처다. 수익·성과 보장 문구는 0건.",
+    "8) 다국어: 접속 언어에 따라 제목·광고 카피·혜택 3줄·가격 표기·구매 버튼이 7개 언어(ko·en·ja·es·zh·de·fr)로 바뀌게 만든다. 나이트호크는 scripts/i18n_products.py(상품별 6개 언어) + i18n-global.js(페이지 슬롯)로 자동 적용한다.",
+    "9) 공모전은 고상금·고품질 심층 기획만(상금·마감은 공고 원문 확인, 배점표·0원 예산·권리 고지 포함). 무료 기프티콘·경품은 합법 0원 이벤트를 계속 발굴하되 지인 공유 강요·추천인 미션·매크로·과도한 개인정보 요구는 제외한다."
   ].join("\n");
 
   function commerceBlock() { return COMMERCE_RULES; }
