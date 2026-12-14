@@ -19,7 +19,7 @@
   if (window.HUB) return;
 
   var ABS = "https://wewinjps.github.io/nighthawk-command/data/";
-  var CTX = { app: "dawn", base: "", mode: "overlay", tab: "dash", range: "all", items: [], perf: null, div: null, rs: null, chain: null, guard: null, repair: null, timer: null, tick: null, lastAt: 0, sel: null };
+  var CTX = { app: "dawn", base: "", mode: "overlay", tab: "dash", range: "all", items: [], perf: null, div: null, rs: null, chain: null, guard: null, repair: null, timer: null, tick: null, lastAt: 0, sel: null, sig: "", repSig: "", raf: 0 };
 
   var WHO = { dawn: ["🦅", "새벽"], faith: ["🤖", "믿음"], night: ["🛰", "나이트"], captain: ["🦸", "캡틴"] };
   function whoName(k) { return (WHO[k] || ["", k || "—"])[0] + " " + (WHO[k] || ["", k || "—"])[1]; }
@@ -805,7 +805,22 @@
     det.classList.add("on");
   }
 
-  /* ── 열기/닫기/데이터 ─────────────────────────────── */
+  /* ── 열기/닫기/데이터 ─────────────────────────────────────── */
+  /* 30초마다 8개 JSON을 통째로 내려받고 전체 DOM을 다시 그리면 폰이 버벅인다.
+     ① 받은 데이터가 지난번과 같으면 **다시 그리지 않는다**(서명 비교).
+     ② 탭이 가려져 있으면 건너뛴다(이미 있음). ③ 렌더는 requestAnimationFrame 으로 묶어 한 번에. */
+  function sigOf() {
+    try {
+      var s = [];
+      for (var i = 0; i < arguments.length; i++) {
+        var v = arguments[i];
+        if (!v) { s.push("0"); continue; }
+        var j = JSON.stringify(v);
+        s.push(j.length + ":" + j.slice(0, 200) + ":" + j.slice(-120));
+      }
+      return s.join("|");
+    } catch (e) { return "" + Date.now(); }
+  }
   function load() {
     return Promise.all([getJSON("runs-status.json"), getJSON("sector-chain.json"), getJSON("division-of-labor.json"),
       getJSON("performance.json"), getJSON("platform-guard.json"), getJSON("live-published.json"), getJSON("deliverables.json"),
@@ -818,6 +833,9 @@
         var st = document.getElementById("hubState");
         if (st) st.textContent = r[0] ? "실시간 연결" : "데이터 대기";
         CTX.lastAt = Date.now();
+        var sig = sigOf(r[0], r[1], r[2], r[3], r[4], r[5], r[6], r[7]);
+        if (sig === CTX.sig) { return loadReports(); }   // 바뀐 게 없으면 그리지 않는다
+        CTX.sig = sig;
         beforeRender();
         return loadReports();
       });
@@ -831,8 +849,12 @@
       days.push(d.toLocaleDateString("en-CA", { timeZone: "Asia/Seoul" }));
     }
     return Promise.all(days.map(function (d) { return getJSON("daily-reports/" + d + ".json"); })).then(function (arr) {
-      CTX.reportsCache = arr.filter(Boolean);
+      var next = arr.filter(Boolean);
+      CTX.reportsCache = next;
       CTX.items = buildItems(CTX._live || null, CTX.reportsCache, CTX._deliv || null, CTX.div);
+      var sig = "rep:" + sigOf(next);
+      if (sig === CTX.repSig) return;            // 보고서도 그대로면 그리지 않는다
+      CTX.repSig = sig;
       beforeRender();
     });
   }
@@ -842,7 +864,12 @@
     try {
       if (ae && ae.closest && ae.closest("#hubWrap") && /^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName)) return;
     } catch (e) {}
-    render();
+    /* 여러 번 호출되어도 화면에는 한 번만 그린다(프레임당 1회). */
+    if (CTX.raf) return;
+    CTX.raf = (window.requestAnimationFrame || function (f) { return setTimeout(f, 16); })(function () {
+      CTX.raf = 0;
+      try { render(); } catch (e) {}
+    });
   }
 
   function open(opts) {

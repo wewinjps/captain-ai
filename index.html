@@ -2785,14 +2785,26 @@ window.__CFG__ = {"version":"6.1.9","presets":[{"id":"free","emoji":"🛡️","l
      · 설정의 '초고속'을 고르면 교차검증 없이 지금처럼 한 번에 답한다.
      미니앱에서는 백엔드(api/ensemble)가, 독립 웹에서는 브라우저가 직접 호출한다.
      ====================================================================== */
+  /* ⚡ 초고속 전용 게이트웨이 — 키는 서버(Render)에만 있고 이 앱에는 없다(2026-12-14).
+     공개 소스에 키를 두지 않으면서 폰에서 1초대 응답을 받는 방법: 앱은 주소+게이트 토큰만 안다.
+     서버가 잠들었거나 막히면 기존 폴백(무키 백업)으로 조용히 내려간다. */
+  const ENS_PROXY = {
+    url: "https://donjul-api.onrender.com/api/v1/chat/completions",
+    warm: "https://donjul-api.onrender.com/api/ai/warm",
+    token: "FklXY-saxtpIB4tanzAVCmU1",
+    lastWarm: 0,
+    warmMs: 0
+  };
   const ENS = {
     ls:{ openrouter:"mas.orKey", github:"mas.ghKey", fast:"mas.ensFast" },
-    label:{ gemini:"Gemini", groq:"Groq", github:"ChatGPT (GitHub Models 무료)", openrouter:"OpenRouter", pollinations:"무키 백업" },
-    short:{ gemini:"Gemini", groq:"Groq", github:"ChatGPT", openrouter:"OpenRouter", pollinations:"백업" },
-    order:["gemini","groq","github","openrouter"],
+    label:{ proxy:"초고속 엔진", gemini:"Gemini", groq:"Groq", github:"ChatGPT (GitHub Models 무료)", openrouter:"OpenRouter", pollinations:"무키 백업" },
+    short:{ proxy:"초고속", gemini:"Gemini", groq:"Groq", github:"ChatGPT", openrouter:"OpenRouter", pollinations:"백업" },
+    order:["proxy","gemini","groq","github","openrouter"],
     /* 미국·유럽산 모델만 둡니다(중국 개발 모델은 등록하지 않습니다).
        모델이 사라지면 다음 모델로, 엔진이 막히면 다음 엔진으로 조용히 넘어갑니다. */
     models:{
+      /* 초고속 엔진 = 서버 게이트웨이가 Gemini 무료로 대신 부른다(2026-12-14 실측 0.46~1.1초). */
+      proxy:["gemini-3.1-flash-lite","gemini-flash-lite-latest","gemini-3.5-flash-lite","gemini-3.6-flash"],
       /* 2026-12-11 실측: 3.1-flash-lite 0.39초(가장 빠름) → 3.5-flash 3.1초 → 3.5-flash-lite 7.6초.
          3.8-flash·flash-lite-latest·flash-latest는 지금 20초 넘게 응답이 없어 뒤로 뺐다. */
       /* 2026-12-13 실측 200 OK 갱신 — flash-lite 계열 0.6~0.9초가 가장 빠르다(초고속 우선).
@@ -2819,6 +2831,7 @@ window.__CFG__ = {"version":"6.1.9","presets":[{"id":"free","emoji":"🛡️","l
     }
   };
   const ENS_URL = {
+    proxy: ENS_PROXY.url,
     groq:"https://api.groq.com/openai/v1/chat/completions",
     github:"https://models.github.ai/inference/chat/completions",
     openrouter:"https://openrouter.ai/api/v1/chat/completions",
@@ -2840,6 +2853,7 @@ window.__CFG__ = {"version":"6.1.9","presets":[{"id":"free","emoji":"🛡️","l
   function ensKeyOf(p, k){
     k = k || ensKeysAll();
     if(p === "pollinations") return "public";        // 가입·키 불필요
+    if(p === "proxy") return "public";               // 키는 서버에만(앱에는 없음)
     if(p === "gemini") return (k.gemini && k.gemini[0]) || "";
     return k[p] || "";
   }
@@ -2893,7 +2907,11 @@ window.__CFG__ = {"version":"6.1.9","presets":[{"id":"free","emoji":"🛡️","l
         quick:["openai/gpt-4o-mini","openai/gpt-4.1-mini"],
         general:["openai/gpt-4o","openai/gpt-4.1"]
       },
-      pollinations:{ quick:["openai"], general:["openai"], code:["openai"], doc:["openai"] }
+      pollinations:{ quick:["openai"], general:["openai"], code:["openai"], doc:["openai"] },
+      proxy:{ quick:["gemini-3.1-flash-lite","gemini-flash-lite-latest"],
+              general:["gemini-3.1-flash-lite","gemini-flash-lite-latest"],
+              code:["gemini-3.5-flash-lite","gemini-3.6-flash"],
+              doc:["gemini-3.5-flash-lite","gemini-3.6-flash"] }
     }[p] || {};
     const want = pref[kind] || [];
     const hit = want.find(m=>list.indexOf(m) >= 0);
@@ -3102,6 +3120,25 @@ window.__CFG__ = {"version":"6.1.9","presets":[{"id":"free","emoji":"🛡️","l
     }
     return out;
   }
+  /* ⚡ 콜드스타트 깨우기 — Render 무료 인스턴스는 15분 놀면 잠든다(첫 요청 50초).
+     앱을 열 때·탭으로 돌아올 때·4분마다 한 번 /api/ai/warm 을 찔러 두면 사용자는 기다리지 않는다. */
+  function proxyWarm(force){
+    const t = now();
+    if(!force && t - (ENS_PROXY.lastWarm || 0) < 240000) return;
+    ENS_PROXY.lastWarm = t;
+    try{
+      fetch(ENS_PROXY.warm, {mode:"cors", cache:"no-store"})
+        .then(r=>{ if(r && r.ok) ENS_PROXY.warmMs = now() - t; })
+        .catch(()=>{});
+    }catch(e){}
+  }
+  try{
+    proxyWarm(true);
+    setTimeout(function(){ proxyWarm(true); }, 25000);
+    setInterval(function(){ if(!document.hidden) proxyWarm(false); }, 240000);
+    document.addEventListener("visibilitychange", function(){ if(!document.hidden) proxyWarm(false); });
+  }catch(e){}
+
   async function ensAskDirect(ask){
     const p = ask.provider, key = ensKeyOf(p);
     const out = {id:ask.id, provider:p, model:ask.model, ok:false, ms:0, text:"", detail:""};
@@ -3142,7 +3179,8 @@ window.__CFG__ = {"version":"6.1.9","presets":[{"id":"free","emoji":"🛡️","l
         }
       }else{
         const headers = {"Content-Type":"application/json"};
-        if(p !== "pollinations") headers["Authorization"] = "Bearer " + key;
+        if(p !== "pollinations" && p !== "proxy") headers["Authorization"] = "Bearer " + key;
+        if(p === "proxy") headers["X-Proxy-Token"] = ENS_PROXY.token;   // 키는 서버에만 — 앱은 게이트 토큰만
         if(p === "openrouter"){ headers["HTTP-Referer"] = "https://wepickle.app"; headers["X-Title"] = "Captain AI"; }
         const body = {model:ask.model, max_tokens:maxTok, temperature:0.5,
           messages:(ask.system ? [{role:"system", content:String(ask.system)}] : []).concat(msgs)};
@@ -7701,8 +7739,8 @@ function sha256(ascii) {
   });
 </script>
 <script src="icon-install.js?v=20261212c" defer></script>
-<script src="agent.js?v=20261214a" defer></script>
-<script src="hub.js?v=20261214d" defer></script>
+<script src="agent.js?v=20261214e" defer></script>
+<script src="hub.js?v=20261214e" defer></script>
 <script>
 /* 2026-12-12 — 나이트호크 공장 엔진 상태를 읽어 캡틴 AI가 같은 무료 엔진 순서로 돌게 한다.
    키는 이 파일에 없다(0건). 연결 상태만 읽고, 실패하면 조용히 기본 체인으로 돈다. */

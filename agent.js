@@ -1075,6 +1075,8 @@
 
   /* 계층형 두뇌 — 본문·기획·검수는 대형 모델만, 요약·태그·분류는 경량 병렬 */
   var HEAVY_MODELS = {
+    /* 초고속 엔진 = 서버 게이트웨이. 같은 제공사 안에서 모델만 바꿔 앙상블 두뇌를 채운다. */
+    proxy: ["gemini-3.6-flash", "gemini-3.5-flash-lite", "gemini-3.1-flash-lite"],
     gemini: ["gemini-3.6-flash", "gemini-3.8-flash", "gemini-3.7-flash"],
     groq: ["openai/gpt-oss-120b"],
     openrouter: ["nvidia/nemotron-3-ultra-550b-a55b:free", "meta/muse-ember-1.1:free",
@@ -1412,7 +1414,8 @@
   function verifyProvider(primary) {
     var b = bridge();
     var avail = ((b && typeof b.available === "function" ? b.available() : []) || []).filter(function (p) {
-      return p !== primary && !cooling(p);
+      /* 무키 백업(폴리네이션스)은 45초에 1회라 검수자로 쓰면 한 단계에 20~45초가 샌다 — 검수자는 따로 둔다. */
+      return p !== primary && p !== "pollinations" && !cooling(p);
     });
     return avail[0] || "";
   }
@@ -1496,7 +1499,7 @@
     if (!text || String(text).replace(/\s/g, "").length < 200) return null;
     var b = bridge();
     var avail = ((b && typeof b.available === "function" ? b.available() : []) || []).filter(function (p) {
-      return exclude.indexOf(p) < 0 && !cooling(p);
+      return exclude.indexOf(p) < 0 && p !== "pollinations" && !cooling(p);
     });
     var p = avail[0] || "";
     if (!p) return null;                                  /* 다른 제공사가 없으면 혼자 판정하지 않는다 */
@@ -1559,9 +1562,12 @@
 
   function moaWanted(run, step) {
     var t = String((run && run.task) || "") + " " + String((step && step.instruction) || "");
-    // 기획·공모전·고퀄리티 글·복잡한 문제 해결 = 슈퍼컴 앙상블 기본
-    if (/기획|공모전|지원사업|사업계획|제안서|보고서|원고|블로그|카피|문구|이메일|메일|분석|전략|계획|검수|번역|논리|코드|알고리즘|비교|평가|컨셉|아이디어/.test(t)) return true;
-    return t.length >= 120;                              // 긴 요청은 복합 과제로 본다
+    var task = String((run && run.task) || "");
+    /* ⚡ 속도 우선(2026-12-14) — 짧은 요청은 앙상블(3두뇌+융합+검증 ≈ 6회 호출)을 건너뛰고 1패스로 답한다.
+       긴 요청·문서형 과제만 앙상블(품질 우선). */
+    var docWords = /공모전|지원사업|사업계획|제안서|기획서|보고서|원고|전략|분석|논리|알고리즘|비교\s*표|리서치/;
+    if (task.length < 100) return docWords.test(task) && task.length >= 60;
+    return /기획|공모전|지원사업|사업계획|제안서|보고서|원고|블로그|카피|문구|이메일|메일|분석|전략|계획|검수|번역|논리|코드|알고리즘|비교|평가|컨셉|아이디어/.test(t) || task.length >= 120;
   }
 
   /* 두뇌 구성 — 제공사를 먼저 채우고, 모자라면 모델이 여러 개인 제공사에서 하나 더(3~4개). */
@@ -1668,8 +1674,11 @@
       tries.push({ provider: eng.provider, model: eng.model, ok: !!(fr && fr.ok), ms: Date.now() - f0, detail: (fr && fr.detail) || "", stage: "fuse" });
       if (!fr || !fr.ok || !String(fr.text || "").trim() || !secGate(fr.text, { appManage: ctx && ctx.run && ctx.run.appManage }).ok) continue;
       fusedBy = eng; fusedText = String(fr.text).trim();
-      // ③ 독립 검증 — 융합과 다른 제공사 우선
-      var verifier = heavyAll.filter(function (x) { return x.provider !== eng.provider; })[0] || { provider: eng.provider, model: eng.model };
+      // ③ 독립 검증 — 융합과 다른 제공사 우선(지금 실제로 쓸 수 있는 제공사에서만 고른다 — 빈 키로 헛손질 금지)
+      var availNow = ((typeof b.available === "function" ? b.available() : []) || []);
+      var verifier = heavyAll.filter(function (x) { return x.provider !== eng.provider && availNow.indexOf(x.provider) >= 0; })[0]
+        || heavyAll.filter(function (x) { return x.provider !== eng.provider; })[0]
+        || { provider: eng.provider, model: eng.model };
       var v1 = Date.now();
       var vr = null;
       try {
@@ -1763,6 +1772,57 @@
     "출력 형식:",
     '{"steps":[{"title":"...","adapter":"ai","instruction":"...","output":"...","approval":false}]}'
   ].join("\n");
+
+  var SYS_UNDER_PLAN = [
+    "너는 '캡틴 AI 자율 에이전트'다. 사용자의 작업 요청 하나를 읽고 「이해」와 「계획」을 **한 번에** JSON 하나로 출력한다.",
+    "규칙:",
+    "1) 설명·인사·코드펜스 없이 JSON 만 출력한다.",
+    "2) 확인할 수 없는 사실은 추측하지 말고 risks 에 적는다.",
+    "3) 되돌리기 어려운 일(결제·송금·외부 게시·계정·비밀번호·개인정보 전송·삭제)이 필요하면 needsApproval 을 true 로 두고 그 단계는 adapter 를 handoff, approval 을 true 로 한다.",
+    "4) 상업용 결과물은 글로벌 TOP50(베스트셀러·급상승 검색) 안 주제로만 고르고, 대표의 개인 생활(가족 가게·근무 매장·부동산·개인 계좌·채무·자택·실명)은 쓰지 않는다.",
+    "5) 어댑터는 ai · nighthawk · handoff · webhook · pdf · image · github.write 만 쓴다(보통은 ai).",
+    "6) 단계는 2~4개. 마지막 단계는 바로 쓸 수 있는 결과물이어야 한다.",
+    "7) 문안·콘텐츠를 만드는 단계는 '게시·발행·업로드·전송·결제·구매·등록·삭제' 같은 실행 동사를 title·instruction 에 쓰지 않는다(그 단어가 있으면 이관 카드로 바뀌어 결과물이 나오지 않는다). '작성한다·정리한다·제안한다·비교한다'로 쓴다.",
+    "8) 채널·가격·재고 같은 확인되지 않은 값은 지어내지 말고 [확인 필요]로 남긴다.",
+    "출력 형식:",
+    '{"goal":"한 문장","deliverable":"완성되면 남는 것","constraints":["..."],"risks":["..."],"needsApproval":false,"keywords":["..."],' +
+      '"steps":[{"title":"...","adapter":"ai","instruction":"...","output":"...","approval":false}]}'
+  ].join("\n");
+
+  /* ⚡ 1패스 — 짧은 작업은 「이해」와 「계획」을 한 번의 호출로 받는다(왕복 1회 절약).
+     JSON 이 어긋나면 null 을 돌려 기존 2단계 경로로 안전하게 내려간다. */
+  async function fastUnderPlan(run) {
+    var prompt = "작업 요청: " + run.task;
+    for (var i = 0; i < 2; i++) {
+      var ask = prompt + (i ? "\n\n(앞선 답을 JSON 으로 읽지 못했다. 아래 형식의 JSON 객체 하나만, 다른 글자 없이 출력한다.)" : "");
+      var r = null;
+      try {
+        r = await aiCall({
+          system: SYS_UNDER_PLAN, messages: [{ role: "user", content: ask }],
+          maxTokens: 1000, timeoutMs: 16000, budget: 2, modelsPerProv: 1
+        }, { run: run, step: null });
+      } catch (e) {
+        if (e && e.kind === "aborted") throw e;
+        return null;
+      }
+      var j = pickJson(r && r.text);
+      var under = normalizeUnder(j, run.task);
+      var plan = normalizePlan(j, run.task, under || fallbackUnderstanding(run.task));
+      if (under && plan) {
+        /* 1패스에서만: 문안·정리 단계가 '구매·게시'라는 낱말 때문에 이관 카드로 바뀌면 결과물이 안 나온다.
+           글을 쓰는 단계는 ai 로 되돌리고, 진짜 외부 실행 지시 단계만 handoff 로 남긴다. */
+        plan.steps.forEach(function (st) {
+          if (st.adapter !== "handoff") return;
+          var title = String(st.title || "");
+          if (/작성|문구|카피|정리|요약|비교|계획|안내|목록|설계|구성|분석/.test(title) && !/지시서|실행|접수|제출|발송|결제|로그인/.test(title)) {
+            st.adapter = "ai"; st.approval = false; st.risks = [];
+          }
+        });
+        return { under: under, plan: plan, engine: r };
+      }
+    }
+    return null;
+  }
 
   var SYS_RUN = [
     "너는 '캡틴 AI 자율 에이전트' 3단계 「실행」 담당이다. 주어진 단계 지시를 실제 결과물로 만든다.",
@@ -2138,7 +2198,7 @@
       /* ⚡ Race-to-First — 무료 엔진을 동시에 찌고 가장 빠른 초안을 먼저 띄운 뒤,
          graceMs 안에 더 좋은 초안이 오면 갈아끼운다. 막히면 기존 순차 경로로 내려간다. */
       var r = null, raced = false;
-      if (!opts_no_race) {
+      if (typeof opts_no_race === "undefined" || !opts_no_race) {
         try {
           r = await raceCall({
             system: sys, messages: [{ role: "user", content: prm }],
@@ -2215,6 +2275,13 @@
     run.appManage = appScopeOf(run.task);          // 대표의 앱 관리 업무는 개인 생활 차단 예외
     try { run.top50 = await top50Load(); } catch (e) { run.top50 = TOP50.data; }
 
+    /* ⚡ 1패스 준비 — 짧은 작업(400자 이하)은 「이해」와 「계획」을 한 번의 호출로 받는다.
+       실패하면 null 로 떨어져 아래 기존 2단계 경로가 그대로 돌아간다(안전). */
+    var fast = null;
+    if (!(preset && (preset.under || preset.plan)) && String(run.task).length <= 400) {
+      try { fast = await fastUnderPlan(run); } catch (e) { if (e && e.kind === "aborted") throw e; fast = null; }
+    }
+
     /* ① 이해 */
     view.phase(1); view.progress(8);
     var under = null, uEngine = null;
@@ -2223,6 +2290,13 @@
       logRun(run, view, 1, "done", under.goal, "관제 프리셋 · 공개 상태 4종", "ok");
       view.under(under);
       view.progress(18);
+    } else if (fast) {
+    under = fast.under; uEngine = fast.engine;
+    run.engines.push(uEngine.provider);
+    logRun(run, view, 1, "done", under.goal, engineName(uEngine.provider) + " · " + dur(uEngine.ms) + " · ⚡1패스", "ok");
+    run.understanding = under;
+    view.under(under);
+    view.progress(18);
     } else {
     logRun(run, view, 1, "phase", "요청을 해석합니다 — 목표·제약·위험", "", "run");
     try {
@@ -2261,6 +2335,12 @@
       logRun(run, view, 2, "done", plan.steps.length + "단계 관제 계획을 세웠습니다", "관제 프리셋", "ok");
       view.plan(plan);
       view.progress(26);
+    } else if (fast) {
+    plan = fast.plan;
+    logRun(run, view, 2, "done", plan.steps.length + "단계 계획을 세웠습니다", "이해와 함께 1패스", "ok");
+    run.plan = plan;
+    view.plan(plan);
+    view.progress(26);
     } else {
     logRun(run, view, 2, "phase", "2~5단계 계획을 세웁니다", "", "run");
     try {
@@ -5197,7 +5277,13 @@
       if (!av.length) return "무료 엔진 없음";
       var names = av.map(engineName).join(" · ");
       var noKey = av.length === 1 && av[0] === "pollinations";
-      return noKey ? "키 없음 · 무키 백업만 (느림)" : names + " 준비됨";
+      if (noKey) return "키 없음 · 무키 백업만 (느림)";
+      /* 서버 보관 키로 도는 초고속 엔진이 잡히면 '키 없음·느림' 대신 상태를 보여 준다. */
+      if (av.indexOf("proxy") >= 0) {
+        var others = av.filter(function (p) { return p !== "proxy" && p !== "pollinations"; }).length;
+        return "⚡ 초고속 엔진 연결됨" + (others ? " · 보조 " + others + "개" : "");
+      }
+      return names + " 준비됨";
     }
 
     /* 열고 닫기 */
