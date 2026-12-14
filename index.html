@@ -767,6 +767,8 @@ window.__CFG__ = {"version":"6.1.9","presets":[{"id":"free","emoji":"🛡️","l
 <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png?v=20261212c">
 <link rel="icon" type="image/png" sizes="512x512" href="icons/icon-512.png?v=20261212c">
 <link rel="apple-touch-icon" sizes="180x180" href="icons/apple-touch-icon-180.png?v=20261212c">
+<!-- 🛰 지휘실 — 채팅창은 그대로, 아래에 관제·보류함·성과·업그레이드 (2026-12-14) -->
+<link rel="stylesheet" href="hq.css?v=20261214a">
 <!-- 자율 에이전트(6단계 루프) 화면 스타일 -->
 <link rel="stylesheet" href="agent.css?v=20261214a">
 </head>
@@ -862,11 +864,12 @@ window.__CFG__ = {"version":"6.1.9","presets":[{"id":"free","emoji":"🛡️","l
         </svg>
       </div>
       <div class="tb-t" id="topTitle">새 대화</div>
-      <button class="icon-btn" id="agentBtn" type="button" aria-label="자율 에이전트 화면 전환" title="🤖 자율 에이전트 — 이 앱의 기본 화면(6단계로 스스로 끝까지)">
+      <button class="hq-go" id="hqGo" type="button" title="나이트 지휘실 — 캡틴 AI가 나이트호크를 직접 지시·감시합니다"><span class="em" aria-hidden="true">🛰</span><span class="lbl-long">지휘실</span></button>
+      <button class="icon-btn" id="agentBtn" type="button" aria-label="자율 에이전트 화면 열기" title="🤖 깊은 실행 — 6단계(이해→계획→실행→관찰→검증→복구)로 끝까지">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="7.5" width="16" height="12.5" rx="4.2"/><path d="M12 4.6v2.9"/><circle cx="12" cy="3.6" r="1.3"/><path d="M9.2 12.6v1.7M14.8 12.6v1.7"/><path d="M9.6 17.2h4.8"/></svg>
       </button>
-      <button class="icon-btn" id="perfSpaceBtn" type="button" aria-label="실적 보고 열기" title="📊 실적 — 이전 한 일 / 오늘 한 일 · 4대 주체별"><span aria-hidden="true" style="font-size:15px">📊</span></button>
-      <button class="icon-btn" id="nhSpaceBtn" type="button" aria-label="나이트호크 별도 공간 열기" title="🦅 나이트호크 — 캡틴과 별개로 도는 무인 자동화 공간 (Pro · 잠금)"><span aria-hidden="true" style="font-size:15px">🦅</span></button>
+      <button class="icon-btn" id="perfSpaceBtn" type="button" hidden aria-label="실적 보고 열기" title="📊 실적"><span aria-hidden="true" style="font-size:15px">📊</span></button>
+      <button class="icon-btn" id="nhSpaceBtn" type="button" hidden aria-label="나이트호크 별도 공간 열기" title="🦅 나이트호크"><span aria-hidden="true" style="font-size:15px">🦅</span></button>
       <button class="icon-btn tts-btn" id="ttsToggle" type="button" aria-label="답변 음성 읽기 켜짐 · 끄기" aria-pressed="true" title="답변 음성 읽기 켜기·끄기"><span id="ttsIco" aria-hidden="true">🔊</span></button>
       <button class="icon-btn" id="newChatTop" type="button" aria-label="새 대화">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
@@ -4039,6 +4042,16 @@ window.__CFG__ = {"version":"6.1.9","presets":[{"id":"free","emoji":"🛡️","l
     return userMsg;
   }
 
+  /* 지휘실(HQ)이 결과를 대화에 남기는 연결점 — 지시·관제·실행 결과를 같은 흐름에 붙인다. */
+  window.__HQ_SAY__ = function(text){
+    try{
+      if(!state.conv) return;
+      state.conv.messages.push({role:"ai", text:String(text==null?"":text), ts:now(), err:false, img:"", cards:[], sources:[], steps:[], model:"지휘실", note:"", pending:false, followups:[]});
+      saveConv(state.conv);
+      if(state.screen === "chat") renderChat();
+    }catch(e){}
+  };
+
   async function send(presetText){
     const ta = $("input");
     // 보내는 순간 읽던 음성과 듣던 마이크를 끊는다(같은 말이 두 번 전송되지 않게).
@@ -4051,13 +4064,29 @@ window.__CFG__ = {"version":"6.1.9","presets":[{"id":"free","emoji":"🛡️","l
     const image = state.attach;
     const doc = state.attachDoc;
     if(!typed && !image && !doc) return;
+    const conv = state.conv;
+    if(!conv) return;
+
+    /* 🛰 지휘실 명령(회차 실행·속도·보류 재시도·성능 업글·신규 분야·현황)은
+       AI 답변으로 흘리지 않고 실제 실행과 연결한다(2026-12-14 대표 지시).
+       키가 없어도 된다 — LLM 을 부르지 않고 지휘실이 직접 처리한다. */
+    if(!image && !doc && window.HQ && typeof window.HQ.isCommand === "function" && window.HQ.isCommand(typed)){
+      conv.messages.push(makeUserMsg(typed, null, null));
+      ta.value = ""; ta.style.height = "auto"; clearAttachment();
+      if(isActiveConv(conv)) renderChat();
+      toast("지휘실에서 실행 중…");
+      let answer = "";
+      try{ answer = await window.HQ.route(typed); }catch(e){ answer = "지휘실 명령을 처리하지 못했습니다 — " + ((e&&e.message)||e); }
+      conv.messages.push({role:"ai", text:String(answer||""), ts:now(), err:false, img:"", cards:[], sources:[], steps:[], model:"지휘실", note:"", pending:false, followups:[]});
+      saveConv(conv);
+      if(isActiveConv(conv)) renderChat();
+      return;
+    }
     if(!ensAnyKey()){
       toast("먼저 무료 API 키를 넣어 주세요");
       setScreen("settings");
       return;
     }
-    const conv = state.conv;
-    if(!conv) return;
 
     conv.messages.push(makeUserMsg(typed, image, doc));
     ta.value = "";
@@ -7773,8 +7802,27 @@ function sha256(ascii) {
   });
 </script>
 <script src="icon-install.js?v=20261212c" defer></script>
-<script src="agent.js?v=20261214g" defer></script>
+<script src="agent.js?v=20261214h" defer></script>
 <script src="hub.js?v=20261214g" defer></script>
+<script>
+/* 🛰 지휘실 설정 — 이 앱은 '나이트 지휘실'(🛰)이고, 채팅은 흐름 안에서 위에 그대로 뜬 뒤
+   아래에 관제 덱이 붙는다. */
+window.HQCFG = {
+  brand: {
+    hq: "🛰 나이트 지휘실",
+    ai: "캡틴 AI",
+    center: "나이트호크",
+    app: "night",
+    sub: "캡틴 AI가 나이트호크를 직접 지시·감시합니다"
+  },
+  mode: "flow",
+  deckParent: "#main",
+  repo: "wewinjps/nighthawk-command",
+  base: "https://wewinjps.github.io/nighthawk-command/data/",
+  say: function (text) { if (window.__HQ_SAY__) window.__HQ_SAY__(text); }
+};
+</script>
+<script src="hq.js?v=20261214a" defer></script>
 <script>
 /* 2026-12-12 — 나이트호크 공장 엔진 상태를 읽어 캡틴 AI가 같은 무료 엔진 순서로 돌게 한다.
    키는 이 파일에 없다(0건). 연결 상태만 읽고, 실패하면 조용히 기본 체인으로 돈다. */

@@ -5333,10 +5333,10 @@
       btn.classList.remove("ag-new");
       btn.addEventListener("click", function () { UI.isOpen() ? UI.close() : UI.open(); });
     }
-    /* 기본 진입 = 자율 에이전트 (2026-12-13 대표 지시: "앱을 열면 무조건 에이전트 창이 주체").
-       이전 세션에서 대화 화면을 봤더라도 앱을 새로 열면 항상 에이전트로 시작한다.
-       대화는 상단 '💬 일반 대화'로 전환하고, 그 선택은 이번 실행 동안만 유지된다. */
-    setTimeout(function () { try { if (!UI.isOpen()) UI.open({ focus: false }); } catch (e) {} }, 60);
+    /* 첫 화면 = 채팅(피클과 같은 형태) — 2026-12-14 대표 지시.
+       "캐틴ai·믿음ai는 일반창(너랑 동일형태) 에이전트기능" — 그래서 앱을 열면 대화가 바로 뜨고,
+       6단계 깊은 실행은 상단 🤖 버튼으로 필요할 때만 연다. */
+    setTimeout(function () { try { if (!UI.isOpen()) UI.chat(); } catch (e) {} }, 60);
   }
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot);
   else boot();
