@@ -1,0 +1,56 @@
+{
+  "name": "나이트 지휘실",
+  "short_name": "나이트 지휘실",
+  "description": "캡틴 AI가 나이트호크를 지시하고, 실행·보류·성과를 한 화면에서 보는 관제 지휘실",
+  "id": "/captain-ai/night.html",
+  "start_url": "./night.html",
+  "scope": "./",
+  "display": "standalone",
+  "display_override": [
+    "standalone",
+    "minimal-ui"
+  ],
+  "orientation": "portrait",
+  "theme_color": "#ffffff",
+  "background_color": "#0b1220",
+  "lang": "ko",
+  "dir": "ltr",
+  "categories": [
+    "productivity",
+    "business"
+  ],
+  "icons": [
+    {
+      "src": "icons/night-192.png?v=20261214a",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icons/night-512.png?v=20261214a",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icons/night-maskable-512.png?v=20261214a",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "캡틴 AI 대화",
+      "short_name": "캡틴",
+      "url": "./",
+      "icons": [
+        {
+          "src": "icons/icon-192.png?v=20261214a",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    }
+  ]
+}

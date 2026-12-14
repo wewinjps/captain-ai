@@ -7847,7 +7847,7 @@ function sha256(ascii) {
     hashJs: "9b921ff4f1eae0cec33ac4fab60390b51561f026d942627d0a2f67a456422355"
   });
 </script>
-<script src="icon-install.js?v=20261212c" defer></script>
+<script src="pwa-install.js?v=20261214a" data-app="captain" data-name="캡틴 AI" defer></script>
 <script src="agent.js?v=20261214h" defer></script>
 <script src="hub.js?v=20261214g" defer></script>
 <script>
@@ -8787,6 +8787,54 @@ body.nhs-open .nil-bar{display:none!important}
   var b = document.getElementById("perfSpaceBtn");
   if (b) b.addEventListener("click", open);
   window.PERFSPACE = { open: open, close: close, load: load };
+})();
+</script>
+<!-- 📲 나이트 지휘실 직통 화면 — 주소에 view=hq 가 붙어 오면(night.html) 지휘실만 전체 화면으로 연다 (2026-12-14)
+     홈 화면 '나이트 지휘실' 아이콘은 manifest-night.json → night.html → 이 화면으로 열린다. -->
+<style id="nightOnlyCss">
+html.night-only,html.night-only body{height:100%;overflow:hidden;background:var(--surface,#fff)}
+html.night-only #splash{display:none!important}
+html.night-only #hqDeck{position:fixed!important;inset:0!important;z-index:96;
+  flex:1 1 auto!important;height:100%!important;max-height:100%!important;
+  border:0!important;border-radius:0!important;margin:0!important;
+  padding-top:calc(6px + env(safe-area-inset-top));padding-bottom:env(safe-area-inset-bottom)}
+html.night-only #hqDeck[hidden]{display:none!important}
+html.night-only #hqDeck .hq-deck-head b{font-size:15px}
+html.night-only #hqDeck .hq-body{padding-bottom:calc(26px + env(safe-area-inset-bottom))}
+</style>
+<script>
+/* 지휘실만 여는 모드 — hq.js 는 defer 로 늦게 준비되므로 준비될 때까지 짧게 기다린다. */
+(function () {
+  var on = false;
+  try { on = (new URL(location.href)).searchParams.get("view") === "hq"; } catch (e) {}
+  if (!on) return;
+  document.documentElement.classList.add("night-only");
+  function go() {
+    try {
+      var sp = document.getElementById("splash");
+      if (sp && sp.parentNode) sp.parentNode.removeChild(sp);
+    } catch (e) {}
+    try { if (window.HQ && window.HQ.enter) window.HQ.enter(); } catch (e) {}
+    var head = document.querySelector("#hqDeck .hq-deck-head");
+    if (head && !head.querySelector(".night-nh")) {
+      var b = document.createElement("button");
+      b.type = "button";
+      b.className = "hq-x night-nh";
+      b.textContent = "🦅 나이트호크";
+      b.title = "나이트호크 별도 공간(Pro)";
+      b.addEventListener("click", function () {
+        try { if (window.NHSPACE && window.NHSPACE.open) window.NHSPACE.open(); } catch (e) {}
+      });
+      var ex = head.querySelector("#hqExit");
+      head.insertBefore(b, ex || null);
+    }
+  }
+  var n = 0;
+  var t = setInterval(function () {
+    n++;
+    if (window.HQ && window.HQ.enter) { clearInterval(t); go(); }
+    else if (n > 80) { clearInterval(t); }
+  }, 100);
 })();
 </script>
 

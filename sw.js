@@ -1,7 +1,11 @@
 /* 캡틴 AI 서비스 워커 — 홈화면 설치형(PWA)의 껍데기 캐시.
-   규칙: 같은 출처의 화면 파일만 캐시하고, 구글·Groq API 호출은 절대 가로채지 않는다. */
-const CACHE = "captain-ai-6.2.4-hq";   // 2026-12-14 · 첫 화면=채팅 · 🛰 나이트 지휘실(관제·보류함·성과·업글)
+   규칙
+   · 같은 출처의 화면 파일만 캐시하고, 구글·Groq API 호출은 절대 가로채지 않는다.
+   · 같은 출처(github.io)에 앱이 여러 개 살아 있다 — 다른 앱의 캐시는 절대 지우지 않는다(captain-ai-* 만).
+   · 4대 앱(캡틴 AI · 나이트 지휘실 · 믿음 AI · 새벽 지휘실)이 각자 설치되도록 화면 껍데기를 모두 담는다. */
+const CACHE = "captain-ai-6.3.0-pwa4";   // 2026-12-14 · 4대 앱 독립 설치(manifest-night · pwa-install)
 const SHELL = [
+  "./pwa-install.js",
   "./icon-install.js",
   "./agent.js",
   "./hub.js",
@@ -10,10 +14,14 @@ const SHELL = [
   "./agent.css",
   "./",
   "./index.html",
+  "./night.html",
   "./manifest.json",
+  "./manifest-night.json",
   "./icons/icon-192.png",
   "./icons/icon-512.png",
-  "./icons/apple-touch-icon-180.png"
+  "./icons/apple-touch-icon-180.png",
+  "./icons/night-192.png",
+  "./icons/night-512.png"
 ];
 
 self.addEventListener("install", (event) => {
@@ -22,10 +30,15 @@ self.addEventListener("install", (event) => {
   );
 });
 
+self.addEventListener("message", (event) => {
+  if (event.data && event.data.type === "SKIP_WAITING") self.skipWaiting();
+});
+
 self.addEventListener("activate", (event) => {
   event.waitUntil(
     caches.keys()
-      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k))))
+      /* 같은 출처의 다른 앱 캐시(nighthawk-*, 선행 등)는 건드리지 않는다. */
+      .then((keys) => Promise.all(keys.filter((k) => k.indexOf("captain-ai-") === 0 && k !== CACHE).map((k) => caches.delete(k))))
       .then(() => self.clients.claim())
   );
 });
@@ -36,18 +49,22 @@ self.addEventListener("fetch", (event) => {
 
   let url;
   try { url = new URL(req.url); } catch (e) { return; }
-  if (url.origin !== self.location.origin) return;   // AI API·아이콘 외부 요청은 그대로 통과
+  if (url.origin !== self.location.origin) return;   // AI API·외부 요청은 그대로 통과
 
-  // 화면 이동: 최신을 먼저 보되, 오프라인이면 저장된 화면으로
+  // 화면 이동: 최신을 먼저 보되, 오프라인이면 '그 화면'의 저장본 → 없으면 index
   if (req.mode === "navigate") {
     event.respondWith(
       fetch(req)
         .then((res) => {
           const copy = res.clone();
-          caches.open(CACHE).then((c) => c.put("./index.html", copy)).catch(() => {});
+          caches.open(CACHE).then((c) => {
+            c.put(req, copy.clone()).catch(() => {});
+            // night.html 로 열었든 index 로 열었든, 같은 경로의 저장본을 갱신한다
+            c.put("./" + (url.pathname.split("/").pop() || "index.html"), copy).catch(() => {});
+          }).catch(() => {});
           return res;
         })
-        .catch(() => caches.match("./index.html").then((hit) => hit || caches.match("./")))
+        .catch(() => caches.match(req).then((hit) => hit || caches.match("./index.html")).then((hit) => hit || caches.match("./")))
     );
     return;
   }
