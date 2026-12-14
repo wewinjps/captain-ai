@@ -7868,7 +7868,7 @@ window.HQCFG = {
   say: function (text) { if (window.__HQ_SAY__) window.__HQ_SAY__(text); }
 };
 </script>
-<script src="hq.js?v=20261214a" defer></script>
+<script src="hq.js?v=20261215desk" defer></script>
 <script>
 /* 2026-12-12 — 나이트호크 공장 엔진 상태를 읽어 캡틴 AI가 같은 무료 엔진 순서로 돌게 한다.
    키는 이 파일에 없다(0건). 연결 상태만 읽고, 실패하면 조용히 기본 체인으로 돈다. */
@@ -8730,7 +8730,32 @@ body.nhs-open .nil-bar{display:none!important}
     if (!ks.length) return '<span class="perf-note">기록 없음</span>';
     return ks.map(function (k) { return esc(ML[k] || k) + " <b>" + num(m[k]) + "</b>"; }).join(" · ");
   }
-  function render(perf, divi) {
+  /* 💵 8대 수익 사냥꾼 데스크 (2026-12-15 대표 지시) — 지휘실·결과공간 공통 카드 */
+  function deskBlock(dk) {
+    if (!dk) return "";
+    var t = dk.totals || {}, h = dk.head || {};
+    return '<div class="perf-sec"><h3>💵 8대 수익 사냥꾼 데스크 — 찾고·자르고·만들고·올린다</h3>'
+      + '<div class="perf-cards">'
+      + card("✅ 확정 액션", num(t.confirmed), "지금 실제로 등록·제출 가능", "hi")
+      + card("⏳ 사람 손 필요", num(t.waiting_human), "지갑·계정·심사 대기")
+      + card("🌎 달러 채널", num(t.venues) + "곳", "이번 회차 카드 " + num(t.cards_this_run) + "건")
+      + card("🏆 열린 공모전", num(t.contests_open), "$5,000+ " + num(t.whales) + "건")
+      + '</div>'
+      + '<div class="perf-chips">' + (dk.venues || []).map(function (v) {
+          return '<span class="perf-chip" title="' + esc(v.kind + " · " + v.fee + " · 확인 " + v.verified_at) + '">'
+            + (v.this_run ? "★ " : "") + esc(v.emoji + " " + v.name) + '</span>';
+        }).join("") + '</div>'
+      + '<ul class="perf-note" style="margin:10px 0 0;padding-left:18px">'
+      + (h.confirmed || []).slice(0, 5).map(function (a) {
+          return "<li>✅ " + esc(a.action) + " — " + esc(a.who) + "</li>"; }).join("")
+      + (h.waiting_human || []).slice(0, 3).map(function (a) {
+          return "<li>⏳ " + esc(a.action) + " — 막힘: " + esc(a.blocked_by) + "</li>"; }).join("")
+      + '</ul>'
+      + '<p class="perf-note" style="margin-top:8px">가입·등록 0원만 · 지갑·계정·제출 버튼은 사람이 누릅니다 · 확인일 '
+      + esc(((dk.venues || [])[0] || {}).verified_at || "") + '</p></div>';
+  }
+
+  function render(perf, divi, dk) {
     var wrap = document.getElementById("perfWrap"), when = document.getElementById("perfWhen");
     if (!wrap) return;
     if (!perf) {
@@ -8764,7 +8789,8 @@ body.nhs-open .nil-bar{display:none!important}
               return '<span class="perf-chip">' + esc(p.label) + " <b>" + (p.daily == null ? "공고별" : (p.used || 0) + "/" + p.daily) + "</b></span>";
             }).join("") + "</div></div>";
         }).join("")
-        + '<p class="perf-note" style="margin-top:8px">' + esc(((divi.checks || {}).ok ? "✅ 채널 중복 0 · 안전 상한 초과 0" : "⛔ 검사 위반 " + ((divi.checks || {}).violations || []).length + "건")) + "</p></div>" : "");
+        + '<p class="perf-note" style="margin-top:8px">' + esc(((divi.checks || {}).ok ? "✅ 채널 중복 0 · 안전 상한 초과 0" : "⛔ 검사 위반 " + ((divi.checks || {}).violations || []).length + "건")) + "</p></div>" : "")
+      + deskBlock(dk);
     wrap.innerHTML = html;
     if (when) when.textContent = "갱신 " + stamp(perf.updated_at);
   }
@@ -8774,7 +8800,8 @@ body.nhs-open .nil-bar{display:none!important}
   function load() {
     var when = document.getElementById("perfWhen");
     if (when) when.textContent = "불러오는 중…";
-    Promise.all([getJSON("performance.json"), getJSON("division-of-labor.json")]).then(function (r) { render(r[0], r[1]); });
+    Promise.all([getJSON("performance.json"), getJSON("division-of-labor.json"), getJSON("revenue-desk.json")])
+      .then(function (r) { render(r[0], r[1], r[2]); });
   }
   function open() {
     var n = document.getElementById("perfSpace");
