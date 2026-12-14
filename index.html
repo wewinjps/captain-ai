@@ -2519,13 +2519,38 @@ window.__CFG__ = {"version":"6.1.9","presets":[{"id":"free","emoji":"🛡️","l
   }
 
   /* api/turn 대체 */
+  /* ⚡ 키 없는 폰을 위한 서버 게이트웨이 호출 — 대화 탭도 '키 없음'에서 멈추지 않는다(2026-12-14).
+     키는 서버에만 있고, 앱은 주소+게이트 토큰만 보낸다. 실패하면 기존 안내문으로 떨어진다. */
+  async function pwaGatewayTurn(systemText, contents, maxTokens, temperature){
+    try{
+      const msgs = [{role:"system", content:systemText}];
+      (contents || []).forEach(c=>{
+        const role = c.role === "model" ? "assistant" : "user";
+        const text = (c.parts || []).map(p=>p.text || "").filter(Boolean).join("\n").trim();
+        if(text) msgs.push({role:role, content:text});
+      });
+      const t0 = Date.now();
+      const res = await pwaFetch(ENS_PROXY.url, {
+        method:"POST",
+        headers:{"Content-Type":"application/json", "X-Proxy-Token": ENS_PROXY.token},
+        body:JSON.stringify({model:"gemini-3.1-flash-lite", messages:msgs, max_tokens:Math.max(400, Math.min(3000, maxTokens||1400)), temperature:temperature||0.6})
+      }, 32000);
+      if(res.status !== 200) return null;
+      const j = await res.json();
+      const txt = String((((j.choices || [])[0] || {}).message || {}).content || "").trim();
+      if(!txt) return null;
+      return { ok:true, kind:"text", text:txt, calls:[], parts:[{text:txt}], finish:"STOP",
+        model:{ id:"gemini-3.1-flash-lite", label:"초고속 엔진", tier:"lite" },
+        key_index:0, used_key:0, attempts:[], dead:[],
+        elapsed:Math.round((Date.now()-t0)/100)/10, usage:{prompt:0, reply:txt.length, total:txt.length} };
+    }catch(e){ return null; }
+  }
+
   async function pwaTurn(body){
     body = body || {};
     const keys = (Array.isArray(body.keys) ? body.keys : []).filter(k=>typeof k === "string" && k.trim().length > 8).map(k=>k.trim());
     const groqKey = String(body.groqKey || "").trim();
-    if(!keys.length && !groqKey){
-      throw new ApiError("무료 Gemini 또는 Groq API 키가 필요해요. 왼쪽 ☰ › API 키·모델 설정에서 넣어 주세요.", "no_key");
-    }
+    const keyless = !keys.length && !groqKey;
     const history = Array.isArray(body.history) ? body.history : [];
     let contents = pwaToContents(history);
     while(contents.length && contents[0].role !== "user") contents.shift();
@@ -2552,6 +2577,11 @@ window.__CFG__ = {"version":"6.1.9","presets":[{"id":"free","emoji":"🛡️","l
     const cont = rounds.length > 0;
     const maxTokens = toolMode === "none" ? 2400 : (cont ? 2800 : 4800);
 
+    if(keyless){
+      const gw = await pwaGatewayTurn(systemText, contents, maxTokens, temperature);
+      if(gw) return gw;
+      throw new ApiError("지금은 초고속 엔진이 잠깐 막혀 있어요. 10~20초 뒤 다시 보내면 바로 답합니다(설정에서 무료 키를 넣으면 더 빨라집니다).", "no_key");
+    }
     if(!keys.length && groqKey){
       const g = await pwaGroq(groqKey, systemText, contents, maxTokens, temperature);
       if(g) return g;
@@ -7739,8 +7769,8 @@ function sha256(ascii) {
   });
 </script>
 <script src="icon-install.js?v=20261212c" defer></script>
-<script src="agent.js?v=20261214e" defer></script>
-<script src="hub.js?v=20261214e" defer></script>
+<script src="agent.js?v=20261214f" defer></script>
+<script src="hub.js?v=20261214f" defer></script>
 <script>
 /* 2026-12-12 — 나이트호크 공장 엔진 상태를 읽어 캡틴 AI가 같은 무료 엔진 순서로 돌게 한다.
    키는 이 파일에 없다(0건). 연결 상태만 읽고, 실패하면 조용히 기본 체인으로 돈다. */
