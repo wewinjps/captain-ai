@@ -36,6 +36,25 @@
 <meta name="apple-mobile-web-app-title" content="캡틴 AI">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <title>캡틴 AI</title>
+<link rel="alternate" hreflang="ko" href="https://wewinjps.github.io/captain-ai/">
+<link rel="alternate" hreflang="en" href="https://wewinjps.github.io/captain-ai/?lang=en">
+<link rel="alternate" hreflang="ja" href="https://wewinjps.github.io/captain-ai/?lang=ja">
+<link rel="alternate" hreflang="es" href="https://wewinjps.github.io/captain-ai/?lang=es">
+<link rel="alternate" hreflang="zh-Hans" href="https://wewinjps.github.io/captain-ai/?lang=zh">
+<link rel="alternate" hreflang="de" href="https://wewinjps.github.io/captain-ai/?lang=de">
+<link rel="alternate" hreflang="fr" href="https://wewinjps.github.io/captain-ai/?lang=fr">
+<link rel="alternate" hreflang="x-default" href="https://wewinjps.github.io/captain-ai/">
+<meta property="og:locale" content="ko_KR">
+<meta property="og:locale:alternate" content="en_US">
+<meta property="og:locale:alternate" content="ja_JP">
+<meta property="og:locale:alternate" content="es_ES">
+<meta property="og:locale:alternate" content="zh_CN">
+<meta property="og:locale:alternate" content="de_DE">
+<meta property="og:locale:alternate" content="fr_FR">
+<meta name="description" content="말로 시킨 일을 조사·문서·계산까지 끝내는 개인 AI 비서.">
+<script src="data/i18n-strings.js" defer></script>
+<script src="i18n-global.js" defer></script>
+
 <script>
 /* 독립 웹(PWA) 부트스트랩 — 정적 호스팅에는 서버가 없으므로 필요한 값을 페이지에 심는다. */
 window.__PWA__ = true;
@@ -772,7 +791,7 @@ window.__CFG__ = {"version":"6.1.9","presets":[{"id":"free","emoji":"🛡️","l
 <!-- 자율 에이전트(6단계 루프) 화면 스타일 -->
 <link rel="stylesheet" href="agent.css?v=20261214a">
 </head>
-<body>
+<body data-nh-title-key="app_title" data-nh-noswitch="1">
 
 <div id="splash" aria-label="캡틴 AI 시작 화면">
   <div class="sp-halo"></div>
@@ -891,8 +910,8 @@ window.__CFG__ = {"version":"6.1.9","presets":[{"id":"free","emoji":"🛡️","l
           <button class="cbtn mic" id="btnMic" type="button" aria-label="음성으로 말하기" aria-pressed="false" title="음성으로 말하기">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="2.5" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0"/><path d="M12 18v3.2M8.6 21.2h6.8"/></svg>
           </button>
-          <textarea id="input" rows="1" maxlength="4000" enterkeyhint="send" placeholder="무엇이든 물어보세요"></textarea>
-          <button class="send" id="sendBtn" type="submit" aria-label="보내기">
+          <textarea id="input" rows="1" maxlength="4000" enterkeyhint="send" placeholder="무엇이든 물어보세요" data-i18n="app_placeholder" data-i18n-attr="placeholder"></textarea>
+          <button class="send" id="sendBtn" type="submit" aria-label="보내기" data-i18n="app_send" data-i18n-attr="aria-label">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5.5 11.5 12 5l6.5 6.5"/></svg>
           </button>
         </form>
@@ -982,6 +1001,33 @@ window.__CFG__ = {"version":"6.1.9","presets":[{"id":"free","emoji":"🛡️","l
     <!-- ---------- 설정 ---------- -->
     <div class="pane on" id="pane-settings">
       <div class="wrap">
+        <div class="sect" style="margin-top:10px">
+          <div class="sect-h"><h2>언어 · Language</h2><p>이 기기에 저장되고, 주소의 ?lang= 로도 열립니다</p></div>
+          <div class="panel">
+            <div class="row" style="justify-content:space-between;gap:10px">
+              <span style="font-size:12.6px;color:var(--ink-2)">표시 언어</span>
+              <select id="nhLangSel" class="inp" style="max-width:190px" aria-label="표시 언어">
+                <option value="auto">🌐 자동 (브라우저 언어)</option>
+              </select>
+            </div>
+          </div>
+        </div>
+        <script>
+        window.addEventListener("DOMContentLoaded", function () {
+          var sel = document.getElementById("nhLangSel");
+          if (!sel || !window.NH_I18N) return;
+          window.NH_I18N.langs.forEach(function (l) {
+            if (l.code === "ko") return;
+            var o = document.createElement("option");
+            o.value = l.code; o.textContent = l.flag + " " + l.native;
+            sel.appendChild(o);
+          });
+          var ko = document.createElement("option");
+          ko.value = "ko"; ko.textContent = "🇰🇷 한국어"; sel.insertBefore(ko, sel.children[1] || null);
+          sel.value = window.NH_I18N.auto ? "auto" : window.NH_I18N.lang;
+          sel.addEventListener("change", function () { window.NH_I18N.setLang(sel.value); });
+        });
+        </script>
         <div class="sect" style="margin-top:10px">
           <div class="sect-h"><h2>화면</h2><p>바탕 색을 골라 고정합니다</p></div>
           <div class="panel">
