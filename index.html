@@ -2883,7 +2883,7 @@ window.__CFG__ = {"version":"6.1.9","presets":[{"id":"free","emoji":"🛡️","l
   function ensKeyOf(p, k){
     k = k || ensKeysAll();
     if(p === "pollinations") return "public";        // 가입·키 불필요
-    if(p === "proxy") return "public";               // 키는 서버에만(앱에는 없음)
+    if(p === "proxy") return PWA ? "public" : "";     // 키는 서버에만(앱에는 없음) · 미니앱에서는 쓰지 않는다
     if(p === "gemini") return (k.gemini && k.gemini[0]) || "";
     return k[p] || "";
   }
@@ -2893,7 +2893,11 @@ window.__CFG__ = {"version":"6.1.9","presets":[{"id":"free","emoji":"🛡️","l
   /* 이 실행 환경에서 쓸 수 있는 엔진 순서.
      GitHub Models 는 응답에 CORS 헤더를 주지 않아 브라우저(독립 웹)에서는 부를 수 없다 —
      서버가 대신 부르는 피클 앱(미니앱)에서만 쓴다. */
-  function ensOrder(){ return PWA ? ENS.order.filter(p=>p !== "github") : ENS.order.slice(); }
+  function ensOrder(){
+    /* · 독립 웹(PWA): GitHub Models 는 CORS 로 막혀 빼고, 서버 게이트웨이(초고속)는 넣는다.
+       · 미니앱(백엔드 경유): 외부 네트워크가 막혀 있어 게이트웨이를 부를 수 없다 → 빼 둔다. */
+    return PWA ? ENS.order.filter(p=>p !== "github") : ENS.order.filter(p=>p !== "proxy");
+  }
   /* 키가 있는 엔진만 */
   function ensKeyed(){
     const k = ensKeysAll();
@@ -7769,8 +7773,8 @@ function sha256(ascii) {
   });
 </script>
 <script src="icon-install.js?v=20261212c" defer></script>
-<script src="agent.js?v=20261214f" defer></script>
-<script src="hub.js?v=20261214f" defer></script>
+<script src="agent.js?v=20261214g" defer></script>
+<script src="hub.js?v=20261214g" defer></script>
 <script>
 /* 2026-12-12 — 나이트호크 공장 엔진 상태를 읽어 캡틴 AI가 같은 무료 엔진 순서로 돌게 한다.
    키는 이 파일에 없다(0건). 연결 상태만 읽고, 실패하면 조용히 기본 체인으로 돈다. */
