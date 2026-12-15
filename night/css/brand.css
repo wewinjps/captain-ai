@@ -1,0 +1,87 @@
+
+/* ══════════════════════════════════════════════════════════════
+   나이트 AI — 브랜드 색·대문 오프닝 (캡틴 AI 캡틴3 구조 위에 덧입힘)
+   사용자 지시: 3번(커맨드센터) 제외 · 대문 오프닝 약 5초
+   ══════════════════════════════════════════════════════════════ */
+:root {
+  --gold: #5ad2e6;
+  --gold-2: #2aa8c4;
+  --ink: #050a16;
+  --ink-2: #0a1224;
+  --ink-3: #101a33;
+  --brand: #5ad2e6;
+  --brand-2: #2aa8c4;
+  --brand-soft: rgba(90, 210, 230, .14);
+}
+body { background: #050a16; }
+body::before { background-image: url("../assets/shield-bg.svg"); opacity: .10; }
+
+/* ── 대문 오프닝 ───────────────────────────────────────────── */
+.boot {
+  background: radial-gradient(120% 92% at 50% 16%,
+      #0a1526 0%, #0a1224 46%, #050a16 78%, #02040a 100%);
+}
+.boot::after {
+  content: ""; position: absolute; inset: 0; pointer-events: none;
+  background: radial-gradient(circle at 50% 46%, rgba(90, 210, 230, 0.10), rgba(90, 210, 230, 0) 62%);
+}
+.boot-inner { position: relative; z-index: 2; }
+.boot-brand {
+  background: linear-gradient(100deg, #5ad2e6 0%, #ffffff 38%, #e9c976 62%, #5ad2e6 100%);
+  background-size: 240% 100%;
+  -webkit-background-clip: text; background-clip: text; color: transparent;
+}
+.boot-sub { color: #5ad2e6; letter-spacing: .16em; text-shadow: 0 2px 10px rgba(0, 0, 0, .55); }
+.boot-brand { filter: drop-shadow(0 3px 14px rgba(0, 0, 0, .6)); }
+.boot-ad { text-shadow: 0 2px 10px rgba(0, 0, 0, .5); }
+.boot-bar i { background: linear-gradient(90deg, #2aa8c4, #5ad2e6); }
+.boot-emblem .shield { filter: drop-shadow(0 14px 30px rgba(90, 210, 230, .48)); }
+.boot-emblem .shield-seam {
+  background: linear-gradient(180deg, rgba(90, 210, 230, 0), #5ad2e6 22%, #e9c976 78%, rgba(90, 210, 230, 0));
+  box-shadow: 0 0 18px 3px rgba(90, 210, 230, .6);
+}
+.boot-emblem .shield-burst {
+  background: radial-gradient(circle, rgba(255, 255, 255, .85), rgba(90, 210, 230, .38) 42%, rgba(90, 210, 230, 0) 68%);
+}
+
+/* 브랜드 오프닝 장식 — 새벽은 수평선 빛, 나이트는 레이더 */
+.boot-emblem .brand-flourish { position: absolute; inset: -34%; z-index: 0; pointer-events: none; }
+.boot-emblem .brand-flourish::before,
+.boot-emblem .brand-flourish::after { content: ""; position: absolute; border-radius: 50%; }
+
+/* VIP·무료 칩을 브랜드 색으로 */
+.vip-chip {
+  color: #ffffff;
+  background: linear-gradient(160deg, #5ad2e6, #2aa8c4);
+  border-color: rgba(90, 210, 230, .55);
+  box-shadow: 0 6px 18px rgba(90, 210, 230, .28);
+}
+.chip.free { border-color: rgba(90, 210, 230, .48); background: rgba(90, 210, 230, .12); color: #ffffff; }
+#agentCost { border-color: rgba(90, 210, 230, .42); color: #ffffff; }
+.chat-send { background: linear-gradient(160deg, #5ad2e6, #2aa8c4); }
+.app-tab.on { color: #ffffff; }
+.more-menu .menu-link {
+  display: flex; align-items: center; gap: 8px; width: 100%;
+  padding: 10px 12px; border-radius: 12px; color: inherit; text-decoration: none;
+  font: inherit; font-size: 13.5px; font-weight: 700;
+}
+.more-menu .menu-link:hover { background: rgba(90, 210, 230, .14); }
+
+/* 나이트 — 레이더 스윕과 고리 */
+.boot-emblem .brand-flourish::before {
+  inset: 0;
+  background: conic-gradient(from 0deg, rgba(90, 210, 230, .42), rgba(90, 210, 230, 0) 26%);
+  filter: blur(2px);
+  animation: nightSweep 2.9s linear infinite;
+}
+.boot-emblem .brand-flourish::after {
+  inset: 12%;
+  border: 1px solid rgba(90, 210, 230, .34);
+  box-shadow: 0 0 0 22px rgba(90, 210, 230, .07), 0 0 0 46px rgba(90, 210, 230, .05), 0 0 30px rgba(90, 210, 230, .18) inset;
+  animation: nightRing 3.2s ease-in-out infinite;
+}
+@keyframes nightSweep { to { transform: rotate(360deg); } }
+@keyframes nightRing { 0%, 100% { opacity: .45; transform: scale(.94); } 50% { opacity: .9; transform: scale(1.03); } }
+@media (prefers-reduced-motion: reduce) {
+  .boot-emblem .brand-flourish::before, .boot-emblem .brand-flourish::after { animation: none !important; opacity: .7; }
+}

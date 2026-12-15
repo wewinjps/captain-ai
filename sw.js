@@ -3,7 +3,7 @@
    · 같은 출처의 화면 파일만 캐시하고, 구글·Groq API 호출은 절대 가로채지 않는다.
    · 같은 출처(github.io)에 앱이 여러 개 살아 있다 — 다른 앱의 캐시는 절대 지우지 않는다(captain-ai-* 만).
    · 4대 앱(캡틴 AI · 나이트 지휘실 · 믿음 AI · 새벽 지휘실)이 각자 설치되도록 화면 껍데기를 모두 담는다. */
-const CACHE = "captain-ai-6.3.0-pwa4-u1215b";   // 2026-12-14 · 4대 앱 독립 설치(manifest-night · pwa-install)
+const CACHE = "captain-ai-6.4.0-2win-u1216a";   // 2026-12-14 · 4대 앱 독립 설치(manifest-night · pwa-install)
 const SHELL = [
   "./pwa-install.js",
   "./icon-install.js",
@@ -21,7 +21,37 @@ const SHELL = [
   "./icons/icon-512.png",
   "./icons/apple-touch-icon-180.png",
   "./icons/night-192.png",
-  "./icons/night-512.png"
+  "./icons/night-512.png",
+  "./night-hq.html",
+  "./night/css/app.css",
+  "./night/css/captain3.css",
+  "./night/css/brand.css",
+  "./night/js/config.js",
+  "./night/js/i18n.js",
+  "./night/js/i18n-app.js",
+  "./night/js/i18n-screens.js",
+  "./night/js/i18n-artifact.js",
+  "./night/js/i18n-win.js",
+  "./night/js/brand.js",
+  "./night/js/credits.js",
+  "./night/js/markdown.js",
+  "./night/js/deliver.js",
+  "./night/js/jobs.js",
+  "./night/js/api.js",
+  "./night/js/chat-core.js",
+  "./night/js/browser.js",
+  "./night/js/screens.js",
+  "./night/js/win-free.js",
+  "./night/js/win-agent.js",
+  "./night/js/settings.js",
+  "./night/js/app.js",
+  "./night/js/onboarding.js",
+  "./night/js/vip.js",
+  "./night/js/captain-live.js",
+  "./night/js/admin.js",
+  "./night/js/support.js",
+  "./night/icons/mark-256.png",
+  "./night/icons/icon-192.png"
 ];
 
 self.addEventListener("install", (event) => {
