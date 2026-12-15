@@ -1,9 +1,9 @@
-/* 캡틴 AI 서비스 워커 — 홈화면 설치형(PWA)의 껍데기 캐시.
+/* 대빵 AI · 나이트 서비스 워커 — 홈화면 설치형(PWA)의 껍데기 캐시.
    규칙
    · 같은 출처의 화면 파일만 캐시하고, 구글·Groq API 호출은 절대 가로채지 않는다.
    · 같은 출처(github.io)에 앱이 여러 개 살아 있다 — 다른 앱의 캐시는 절대 지우지 않는다(captain-ai-* 만).
    · 4대 앱(캡틴 AI · 나이트 지휘실 · 믿음 AI · 새벽 지휘실)이 각자 설치되도록 화면 껍데기를 모두 담는다. */
-const CACHE = "captain-ai-6.4.0-2win-u1216a";   // 2026-12-14 · 4대 앱 독립 설치(manifest-night · pwa-install)
+const CACHE = "captain-ai-6.4.0-2win-u1216b";   // 2026-12-14 · 4대 앱 독립 설치(manifest-night · pwa-install)
 const SHELL = [
   "./pwa-install.js",
   "./icon-install.js",
@@ -51,7 +51,46 @@ const SHELL = [
   "./night/js/admin.js",
   "./night/js/support.js",
   "./night/icons/mark-256.png",
-  "./night/icons/icon-192.png"
+  "./night/icons/icon-192.png",
+  "./manifest.webmanifest",
+  "./version.json",
+  "./share.html",
+  "./css/app.css",
+  "./css/captain3.css",
+  "./css/legal.css",
+  "./js/config.js",
+  "./js/i18n.js",
+  "./js/i18n-app.js",
+  "./js/i18n-screens.js",
+  "./js/i18n-artifact.js",
+  "./js/i18n-win.js",
+  "./js/credits.js",
+  "./js/markdown.js",
+  "./js/deliver.js",
+  "./js/jobs.js",
+  "./js/api.js",
+  "./js/chat-core.js",
+  "./js/browser.js",
+  "./js/screens.js",
+  "./js/win-free.js",
+  "./js/win-agent.js",
+  "./js/settings.js",
+  "./js/app.js",
+  "./js/studio.js",
+  "./js/onboarding.js",
+  "./js/vip.js",
+  "./js/captain-live.js",
+  "./js/admin.js",
+  "./js/support.js",
+  "./js/route-classic.js",
+  "./js/legal-lang.js",
+  "./icons/mark-256.png",
+  "./icons/maskable-512.png",
+  "./icons/apple-touch-icon.png",
+  "./legal/terms.html",
+  "./legal/privacy.html",
+  "./legal/refund.html",
+  "./legal/ai.html",
 ];
 
 self.addEventListener("install", (event) => {
