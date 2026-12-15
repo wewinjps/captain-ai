@@ -3,7 +3,7 @@
    · 같은 출처의 화면 파일만 캐시하고, 구글·Groq API 호출은 절대 가로채지 않는다.
    · 같은 출처(github.io)에 앱이 여러 개 살아 있다 — 다른 앱의 캐시는 절대 지우지 않는다(captain-ai-* 만).
    · 4대 앱(캡틴 AI · 나이트 지휘실 · 믿음 AI · 새벽 지휘실)이 각자 설치되도록 화면 껍데기를 모두 담는다. */
-const CACHE = "captain-ai-6.5.0-3win-dbg1216";   // 2026-12-16 · 대빵 3창(커맨드센터 포함) 껍데기 갱신
+const CACHE = "captain-ai-6.6.0-3win-cmd2-u1216d";   // 2026-12-16 · 대빵 3창 + 나이트 2창(무인자동화 커맨드센터)
 const SHELL = [
   "./pwa-install.js",
   "./icon-install.js",
@@ -43,6 +43,8 @@ const SHELL = [
   "./night/js/screens.js",
   "./night/js/win-free.js",
   "./night/js/win-agent.js",
+  "./night/js/win-cmd.js",
+  "./night/css/cmd.css",
   "./night/js/settings.js",
   "./night/js/app.js",
   "./night/js/onboarding.js",

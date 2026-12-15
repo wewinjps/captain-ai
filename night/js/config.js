@@ -7,19 +7,20 @@
  * active 를 바꾸면 화면의 결제 버튼이 그쪽으로 붙는다. 비어 있는 쪽은 자동으로 다른 쪽을 쓴다.
  */
 window.CPT_CONFIG = {
-  version: "2.0.0",
+  version: "2.1.0",
   build: "2026-12-16",
 
   brand: {
     name: "나이트 AI",
-    sub: "에이전트 지휘실",
+    sub: "무인자동화 커맨드센터",
     nameLocal: {
       ko: "나이트 AI", ja: "ナイトAI", zh: "夜间 AI",
       es: "Night AI", fr: "Night AI", de: "Night AI", en: "Night AI"
     },
     subLocal: {
-      ko: "에이전트 지휘실", ja: "エージェント司令室", zh: "智能体指挥室",
-      es: "Agent Command Room", fr: "Agent Command Room", de: "Agent Command Room", en: "Agent Command Room"
+      ko: "무인자동화 커맨드센터", ja: "無人自動化コマンドセンター", zh: "无人自动化指挥中心",
+      es: "Centro de automatización desatendida", fr: "Centre d'automatisation autonome",
+      de: "Zentrale für unbeaufsichtigte Automatisierung", en: "Unattended Automation Command"
     },
     operator: "MoneyArchiveLab",
     contact: "wewinjps@gmail.com",
@@ -214,8 +215,24 @@ window.CPT_CONFIG = {
     hashKey: "ngt.vip.hash.v1"
   },
 
+  /* ── 창 2 · 무인자동화 커맨드센터 ────────────────────────
+   * base 는 현황판이 읽는 공개 실적 JSON 의 위치. "" = 이 사이트(새벽),
+   * 절대주소 = 나이트(captain-ai)에서 nighthawk-command 의 data/ 를 읽는다(공개·읽기 전용).
+   * actions 는 2차 복구에서 여는 공장 재가동 화면이다. 앱은 공장을 직접 켜지 않는다.
+   */
+  cmd: {
+    base: "https://wewinjps.github.io/nighthawk-command/",
+    refreshMs: 60000,
+    staleMin: 120,
+    queueMax: 40,
+    actions: "https://github.com/wewinjps/nighthawk-command/actions/workflows/autopilot.yml"
+  },
+
   storage: {
     lang: "ngt.lang",
+    cmdQueue: "ngt.cmd.queue.v1",
+    cmdCache: "ngt.cmd.cache.v1",
+    cmdWatch: "ngt.cmd.watch.v1",
     user: "ngt.user.v1",
     jobs: "ngt.jobs.v1",
     auto: "ngt.auto.v1",
