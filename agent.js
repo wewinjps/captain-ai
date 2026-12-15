@@ -1099,8 +1099,28 @@
   /* 엔진 쿨다운 — 402(한도)·429(한도)·401/403(키)으로 막힌 엔진은 90초간 다시 부르지 않는다.
      키가 하나도 없을 때 무키 백업만으로 4단계를 도는 동안 같은 오류를 수십 번 반복하는 것을 막는다. */
   var COOL = {};
-  function coolDown(p) { COOL[p] = Date.now() + 90000; }
+  var COOL_STRIKES = {};                              /* 한도에 걸린 횟수 — 쿨다운을 단계적으로 늘린다 */
+  function coolDown(p, baseMs) {
+    var n = (COOL_STRIKES[p] || 0);
+    COOL_STRIKES[p] = n + 1;
+    var base = baseMs || 90000;
+    var wait = Math.min(15 * 60 * 1000, base * Math.pow(2, Math.min(4, n)));   /* 90초 → 3분 → 6분 … 최대 15분 */
+    COOL[p] = Date.now() + wait;
+  }
   function cooling(p) { return COOL[p] && COOL[p] > Date.now(); }
+  /* ♻️ 지수 백오프 — 분당 한도(429)·서버 오류(5xx)·시간초과는 **바로 포기하지 않는다**(2026-12-15).
+     전에는 실패하면 같은 제공사를 버리고 곧바로 쿨다운에 넣었다. 그래서 제공사가 2개뿐인 시간대에는
+     잠금 1회에 단계가 통째로 실패했다. 지금은 같은 모델을 0.35초 → 0.75초 백오프로 **한 번 더** 부르고,
+     그래도 안 되면 즉시 다음 제공사로 넘긴다(대기 시간은 최대 3초 — 체감은 그대로). */
+  function backoffMs(attempt) { return Math.min(3000, 350 * Math.pow(2, attempt)) + Math.floor(Math.random() * 150); }
+  function sleepMs(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+  function verdictOf(r) {
+    var st = r && r.status;
+    var blob = String((r && r.detail) || "");
+    var auth = st === 401 || st === 402 || st === 403;
+    var transient = auth ? false : (!st || st >= 500 || st === 429 || /시간 초과|timeout|연결 실패|network|rate.?limit/i.test(blob));
+    return { status: st, auth: auth, transient: transient };
+  }
   function coolingMsg() {
     var left = 999;
     Object.keys(COOL).forEach(function (k) { if (COOL[k] > Date.now()) left = Math.min(left, Math.ceil((COOL[k] - Date.now()) / 1000)); });
@@ -1358,14 +1378,22 @@
         if (tries.length >= budget) break;
         if (ctx && ctx.run && ctx.run.stop) throw abortErr();
         var t0 = Date.now(), r = null;
-        try {
-          r = await b.ask({
-            id: "agent-" + (ctx && ctx.step ? ctx.step.idx : 0),
-            provider: p, model: list[j], system: bn(opts.system) + "\n\n" + vaultBlock(), messages: bnMessages(opts.messages),
-            images: opts.images || null,
-            max_tokens: opts.maxTokens || 1400, timeout_ms: opts.timeoutMs || 22000
-          });
-        } catch (e) { r = { ok: false, detail: (e && e.message) || "연결 실패" }; }
+        /* ♻️ 일시 장애면 같은 모델을 지수 백오프로 **한 번 더**(2026-12-15) — 제공사가 적은 시간대의 누락 방어 */
+        for (var attemptN = 0; attemptN <= 1; attemptN++) {
+          try {
+            r = await b.ask({
+              id: "agent-" + (ctx && ctx.step ? ctx.step.idx : 0),
+              provider: p, model: list[j], system: bn(opts.system) + "\n\n" + vaultBlock(), messages: bnMessages(opts.messages),
+              images: opts.images || null,
+              max_tokens: opts.maxTokens || 1400, timeout_ms: opts.timeoutMs || 22000
+            });
+          } catch (e) { r = { ok: false, detail: (e && e.message) || "연결 실패" }; }
+          if (r && r.ok && String(r.text || "").trim()) break;
+          var vd = verdictOf(r);
+          if (attemptN === 1 || !vd.transient) break;
+          run_recovered(ctx, p);
+          await sleepMs(backoffMs(attemptN));
+        }
         var ms = Date.now() - t0;
         var ok = !!(r && r.ok && String(r.text || "").trim());
         tries.push({ provider: p, model: list[j], ok: ok, ms: ms, detail: (r && r.detail) || "", status: r && r.status });
@@ -1380,8 +1408,8 @@
            같은 엔진의 다른 모델을 더 두드리지 않고 **즉시 다음 제공사**로 넘어간다(속전속결).
            이미 답을 받은 뒤 실패를 만나면 복구 횟수를 남겨 화면에는 '복구 N회'만 보인다. */
         var st = r && r.status;
-        var transient = !st || st >= 500 || /시간 초과|timeout|연결 실패|network/i.test(String(lastDetail));
-        if (st === 401 || st === 402 || st === 403 || st === 429 || transient) {
+        var verdict = verdictOf(r);
+        if (st === 401 || st === 402 || st === 403 || st === 429 || verdict.transient) {
           coolDown(p, st === 429 || st === 503 ? 90000 : 60000);
           if (tries.length > 1) run_recovered(ctx, p);
           break;
