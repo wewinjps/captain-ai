@@ -467,6 +467,16 @@
 
   function init() {
     bioDetect();
+    /* 상단 🔐 버튼 — 메뉴 안 버튼과 달리 자동 바인딩이 없어 직접 연결한다 */
+    var vb = document.getElementById("vaultTop");
+    if (vb) vb.addEventListener("click", function (e) {
+      e.preventDefault();
+      try {
+        if (global.CPT_SCREENS && global.CPT_SCREENS.openSheet) global.CPT_SCREENS.openSheet("vaultSheet");
+        else { var sh = document.getElementById("vaultSheet"); if (sh) sh.hidden = false; }
+      } catch (err) {}
+      setTimeout(load, 40);
+    });
     document.addEventListener("click", function (e) {
       var t = e.target && e.target.closest ? e.target.closest('[data-sheet="vaultSheet"], #menuVault, #vaultTop') : null;
       if (t) setTimeout(load, 30);
