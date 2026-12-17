@@ -308,8 +308,15 @@
           if (e && (e.code === "paywall" || e.code === "login")) return fail("paywall");
           ran = null;
         }
-        if (ran && (ran.status === "done" || ran.status === "awaiting_approval" ||
-                    ran.status === "needs_input" || (ran.reply && (ran.artifacts || []).length))) {
+        /* 실행형 지시인데 엔진에 닿지 못했다 — 조용히 '이론 나열' 일반 답변으로 내려가지 않는다 */
+        if (!ran) {
+          am.thinking = false;
+          am.error = "⚡ 실행 엔진에 연결하지 못했어요 — 잠시 뒤 다시 눌러 주세요(일반 답변으로 대신하지 않습니다).";
+          finish();
+          return;
+        }
+        if (ran.status === "done" || ran.status === "awaiting_approval" ||
+            ran.status === "needs_input" || (ran.reply && (ran.artifacts || []).length)) {
           am.thinking = false;
           am.steps = ran.steps || [];
           am.text = ran.reply || "";
@@ -334,6 +341,17 @@
           finish();
           return;
         }
+        /* 시작했지만 끝내지 못한 실행 — 이유와 지금까지의 단계를 그대로 보여 준다 */
+        am.thinking = false;
+        am.steps = ran.steps || [];
+        am.text = ran.reply || "";
+        am.artifacts = ran.artifacts || [];
+        am.screenshots = ran.screenshots || [];
+        am.nextAction = ran.next_action || null;
+        am.error = "실행을 끝내지 못했어요" + ((ran.error && ran.error.message) ? " — " + ran.error.message
+                                                                              : " — 잠시 뒤 다시 눌러 주세요.");
+        finish();
+        return;
       }
       setStep(1, "run");
       am.stage = target ? t("wAgentWriting") : t("wAgentThinking");

@@ -58,7 +58,9 @@
     var instruction = String(opts.instruction || "").slice(0, 1900);
     var stop = false;
     var api = { stop: function () { stop = true; } };
-    var p = post("/api/captain/agent/exec", { instruction: instruction, base: base() })
+    var body = { instruction: instruction, base: base() };
+    if (opts.resumeTools && opts.resumeTools.length) body.resume_tools = opts.resumeTools;
+    var p = post("/api/captain/agent/exec", body)
       .then(function (r) {
         var b = r.body || {};
         if (r.status === 401) { var e1 = new Error("login"); e1.code = "login"; throw e1; }
@@ -144,18 +146,30 @@
     });
   }
 
+  /* 파일 주소 — 서버가 준 path(/api/...)는 API 주소로 붙인다.
+     * (앱 주소로 붙이면 github.io/api/... 로 가서 404 가 된다) */
+  function fileUrl(a) {
+    if (!a) return "";
+    var p = a.path ? String(a.path) : "";
+    if (p && p.charAt(0) === "/") return base() + p;
+    var u = String(a.url || "");
+    if (u && u.indexOf("/api/") === 0) return base() + u;
+    return u;
+  }
+
   function filesHtml(m) {
     var arts = m.artifacts || [];
     var shots = m.screenshots || [];
     if (!arts.length && !shots.length) return "";
     var h = '<div class="agx-files">';
     arts.forEach(function (a) {
-      h += '<a class="agx-file" href="' + esc(a.url) + '" target="_blank" rel="noopener" download>' +
+      h += '<a class="agx-file" href="' + esc(fileUrl(a)) + '" target="_blank" rel="noopener" download>' +
         '<b>📕 ' + esc(a.name) + "</b><span>" + esc(a.size || "") + " · 내려받기</span></a>";
     });
     shots.slice(0, 3).forEach(function (s) {
-      h += '<a class="agx-shot" href="' + esc(s.url) + '" target="_blank" rel="noopener">' +
-        '<img src="' + esc(s.url) + '" alt="' + esc(s.label || "화면") + '" loading="lazy"></a>';
+      var su = esc(fileUrl(s));
+      h += '<a class="agx-shot" href="' + su + '" target="_blank" rel="noopener">' +
+        '<img src="' + su + '" alt="' + esc(s.label || "화면") + '" loading="lazy"></a>';
     });
     return h + "</div>";
   }
@@ -164,10 +178,23 @@
     var na = m.nextAction || {};
     if (!na.type || na.type === "none") return "";
     if (na.type === "vault_add") {
-      return '<div class="agx-next"><b>🔐 로그인이 한 단계 남았어요</b>' +
+      /* 이론으로 끝내지 않는다 — 그 자리에서 아이디·비밀번호를 받아 저장하고 바로 이어서 로그인한다 */
+      return '<div class="agx-next agx-login" data-login="' + m.id + '">' +
+        '<b>🔐 ' + esc(na.site || "대상 사이트") + ' 로그인이 필요해요</b>' +
         '<span>' + esc(na.message || "") + "</span>" +
-        '<button type="button" class="agx-btn" data-vaultadd="' + m.id + '" data-site="' +
-        esc(na.site || "") + '" data-label="' + esc(na.label || "") + '">내 금고에 계정 넣기</button></div>';
+        '<label>아이디·이메일 <input class="agx-in" data-f="user" type="text" autocomplete="username" ' +
+          'placeholder="아이디 또는 이메일"></label>' +
+        '<label>비밀번호 <input class="agx-in" data-f="pw" type="password" autocomplete="current-password" ' +
+          'placeholder="비밀번호"></label>' +
+        '<div class="agx-acts">' +
+          '<button type="button" class="agx-btn" data-loginsave="' + m.id + '" data-site="' + esc(na.site || "") +
+            '" data-label="' + esc(na.label || "") + '">저장하고 바로 로그인</button>' +
+          '<button type="button" class="agx-btn ghost" data-vaultadd="' + m.id + '" data-site="' + esc(na.site || "") +
+            '" data-label="' + esc(na.label || "") + '">금고 열기</button>' +
+        "</div>" +
+        '<span class="agx-hint">비밀번호는 암호화되어 금고에만 저장되고, 제가 서버 안에서 로그인 칸에 직접 넣습니다. ' +
+        '이 화면·기록에는 원문이 남지 않아요.</span>' +
+        '<span class="agx-err" data-loginerr="' + m.id + '" hidden></span></div>';
     }
     if (na.type === "approval" || na.type === "human") {
       return '<div class="agx-next"><b>🛑 여기서 멈췄어요</b><span>' + esc(na.message || "") + "</span>" +
@@ -180,14 +207,86 @@
   function bind(root, getMsg) {
     Array.prototype.forEach.call(root.querySelectorAll("[data-vaultadd]"), function (b) {
       b.addEventListener("click", function () {
-        var m = getMsg && getMsg(b.getAttribute("data-vaultadd"));
         vaultOpen({ site: b.getAttribute("data-site"), label: b.getAttribute("data-label") });
+      });
+    });
+    Array.prototype.forEach.call(root.querySelectorAll("[data-loginsave]"), function (b) {
+      b.addEventListener("click", function () {
+        var id = b.getAttribute("data-loginsave");
+        var m = getMsg && getMsg(id);
+        var card = b.closest(".agx-login") || root;
+        var u = card.querySelector('[data-f="user"]');
+        var pw = card.querySelector('[data-f="pw"]');
+        var err = card.querySelector("[data-loginerr]");
+        var site = b.getAttribute("data-site") || "";
+        var label = b.getAttribute("data-label") || (site ? site + " 로그인" : "로그인");
+        if (!u || !u.value.trim() || !pw || !pw.value) {
+          if (err) { err.hidden = false; err.textContent = "아이디와 비밀번호를 모두 넣어 주세요."; }
+          return;
+        }
+        b.disabled = true;
+        b.textContent = "저장 중…";
+        if (err) err.hidden = true;
+        saveLogin({ label: label, site: site, username: u.value.trim(), value: pw.value })
+          .then(function (r) {
+            if (!r.ok) {
+              b.disabled = false;
+              b.textContent = "저장하고 바로 로그인";
+              if (err) { err.hidden = false; err.textContent = r.error || "저장하지 못했습니다."; }
+              if (r.code === "vault_locked") vaultOpen({ site: site, label: label });
+              return;
+            }
+            /* 저장 성공 → 자동으로 금고에서 꺼내 로그인·입력 단계만 이어서 실행 */
+            if (pw) pw.value = "";
+            b.textContent = "이어서 실행 중…";
+            if (m) { m.nextAction = { type: "note", message: "금고에 저장했어요 — 이어서 로그인합니다." }; }
+            if (global.CPT_AGENT && global.CPT_AGENT.paint) global.CPT_AGENT.paint();
+            run({ instruction: (m && m.instruction) || "", resumeTools: ["vault_lookup", "browser_execute"],
+                  onStep: function (st) {
+                    if (!m) return;
+                    m.steps = st.steps || m.steps;
+                    if (global.CPT_AGENT && global.CPT_AGENT.paint) global.CPT_AGENT.paint();
+                  } })
+              .then(function (fin) {
+                if (!m || !fin) return;
+                m.steps = fin.steps || m.steps;
+                if (fin.reply) m.text = fin.reply;
+                m.artifacts = fin.artifacts && fin.artifacts.length ? fin.artifacts : m.artifacts;
+                m.screenshots = fin.screenshots && fin.screenshots.length ? fin.screenshots : m.screenshots;
+                m.nextAction = fin.next_action || null;
+                if (global.CPT_AGENT && global.CPT_AGENT.paint) global.CPT_AGENT.paint();
+              })
+              .catch(function () {
+                b.disabled = false;
+                b.textContent = "다시 저장하고 로그인";
+                if (err) { err.hidden = false; err.textContent = "이어서 실행하지 못했어요. 금고에는 저장됐습니다."; }
+                if (global.CPT_AGENT && global.CPT_AGENT.paint) global.CPT_AGENT.paint();
+              });
+          });
       });
     });
   }
 
+  /* 금고에 로그인 저장 — 잠금이 켜져 있으면 해제 토큰을 함께 보낸다 */
+  function saveLogin(p) {
+    var h = headers();
+    try {
+      var ut = global.CPT_VAULT && global.CPT_VAULT.unlockToken ? global.CPT_VAULT.unlockToken() : "";
+      if (ut) h["X-Vault-Unlock"] = ut;
+    } catch (e) {}
+    return fetch(base() + "/api/captain/vault", {
+      method: "POST", headers: h, cache: "no-store",
+      body: JSON.stringify({ label: p.label, kind: "login", site: p.site, username: p.username, value: p.value })
+    }).then(function (r) {
+      return r.json().catch(function () { return {}; }).then(function (j) {
+        if (r.status === 200 && j && j.ok) return { ok: true, item: j.item };
+        return { ok: false, code: (j && j.code) || "", error: (j && j.error) || "저장하지 못했습니다." };
+      });
+    }).catch(function () { return { ok: false, error: "네트워크 오류로 저장하지 못했습니다." }; });
+  }
+
   global.CPT_AGENT_EXEC = {
-    support: support, run: run, dispatch: dispatch, vaultOpen: vaultOpen,
-    stepsHtml: stepsHtml, filesHtml: filesHtml, nextHtml: nextHtml, bind: bind, ICON: ICON
+    support: support, run: run, dispatch: dispatch, vaultOpen: vaultOpen, saveLogin: saveLogin,
+    stepsHtml: stepsHtml, filesHtml: filesHtml, fileUrl: fileUrl, nextHtml: nextHtml, bind: bind, ICON: ICON
   };
 })(window);
