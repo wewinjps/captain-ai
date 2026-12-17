@@ -13,7 +13,8 @@
   var $ = function (id) { return document.getElementById(id); };
   var KIND = { login: "로그인", card: "카드", account: "계좌", identity: "신상정보", note: "메모" };
   var state = { items: [], busy: false, msg: "", err: "", sec: null, unlock: "", exp: 0,
-                qr: "", secret: "", otpStep: "", bio: { supported: false, platform: false }, tries: 0 };
+                qr: "", secret: "", otpStep: "", bio: { supported: false, platform: false }, tries: 0,
+                pwTmp: "" };
 
   function base() { return (C.live && C.live.base) || "https://donjul-api.onrender.com"; }
   function token() { try { return (global.CPT_AUTH && global.CPT_AUTH.token) ? global.CPT_AUTH.token() : ""; } catch (e) { return ""; } }
@@ -361,6 +362,7 @@
     api("/security/totp/start", { method: "POST", body: { password: pw } }).then(function (r) {
       state.busy = false;
       if (r.status === 200 && r.body && r.body.ok) {
+        state.pwTmp = pw;
         state.qr = r.body.qr || "";
         state.secret = r.body.secret || "";
         state.otpStep = r.body.steps || [];
@@ -378,6 +380,16 @@
       if (r.status === 200 && r.body && r.body.ok) {
         setUnlock(r.body.unlock, r.body.expires_in);
         state.qr = ""; state.secret = ""; state.msg = "OTP 2단계 잠금을 켰습니다.";
+        if (!unlockToken() && state.pwTmp) {
+          /* 방금 켠 잠금으로 스스로 잠기지 않도록, 같은 비번+코드로 바로 한 번 열어 둔다 */
+          return api("/unlock", { method: "POST", body: { password: state.pwTmp, code: code } }).then(function (u) {
+            if (u.status === 200 && u.body && u.body.ok) setUnlock(u.body.unlock, u.body.expires_in);
+            state.pwTmp = "";
+            loadSecurity().then(load);
+            toast("OTP 잠금을 켰습니다", "ok");
+          });
+        }
+        state.pwTmp = "";
         loadSecurity().then(load);
         toast("OTP 잠금을 켰습니다", "ok");
       } else {
