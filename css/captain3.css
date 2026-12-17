@@ -426,3 +426,11 @@ html:not([data-booting]) .boot-emblem .shield-half { animation-delay: 0s; }
 .bubble-acts .act-cmd{border:1px solid rgba(243,192,92,.65)!important;background:linear-gradient(180deg,rgba(243,192,92,.22),rgba(243,192,92,.10))!important;color:#ffe0a3!important;font-weight:800}
 .bubble-acts .act-cmd:hover{background:linear-gradient(180deg,rgba(243,192,92,.32),rgba(243,192,92,.16))!important}
 .bubble-acts .act-cmd[disabled]{opacity:.7}
+
+/* 🔑 상황판단 레이어 — 후보 사이트 칩·무엇부터 할까요 카드 (#47251·#47271) */
+.agx-chips{display:flex;gap:6px;flex-wrap:wrap;margin:10px 0 4px}
+.agx-chip{padding:7px 12px;border-radius:999px;border:1px solid rgba(255,255,255,.22);background:rgba(255,255,255,.06);
+  color:inherit;font-size:12.5px;cursor:pointer;line-height:1.2}
+.agx-chip.on{border-color:rgba(240,180,41,.9);background:rgba(240,180,41,.18);color:#ffe3a6;font-weight:700}
+.agx-choose .agx-acts{margin-top:8px}
+.agx-choose .agx-btn{margin-top:0}
