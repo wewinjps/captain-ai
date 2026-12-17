@@ -724,7 +724,11 @@
       body = '<div class="thinking"><i></i><i></i><i></i><span>' + esc(m.stage || t("chatThinking")) + "</span></div>";
     } else {
       if (m.error) body += '<p class="bubble-err">' + esc(m.error) + "</p>";
+      /* ⚡ Action-First 실행 기록 — 실제로 돈 단계를 답보다 먼저 */
+      var AX = global.CPT_AGENT_EXEC;
+      if (AX && m.steps && m.steps.length) body += AX.stepsHtml(m);
       if (m.text) body += '<div class="bubble-md">' + (MD ? MD.render(m.text) : esc(m.text)) + "</div>";
+      if (AX && (m.artifacts && m.artifacts.length || m.screenshots && m.screenshots.length)) body += AX.filesHtml(m);
       body += imageCard(m);
       if (m.task && global.CPT_BROWSER) body += '<div class="bt-data chat-bt">' + global.CPT_BROWSER.dataHtml(m.task) + "</div>";
       if (m.warn) body += '<p class="bubble-warn">' + esc(m.warn).replace(/\n/g, "<br>") + "</p>";

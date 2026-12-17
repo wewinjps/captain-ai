@@ -157,6 +157,10 @@
         <button class="pill" type="button" id="creditPill" data-open-credits aria-label="Credits">
           <span class="dot" aria-hidden="true"></span><span id="creditCount">5</span>
         </button>
+        <button class="support-top" type="button" id="vaultTop" data-sheet="vaultSheet"
+                title="내 금고 · 로그인·계정 보관(잠금)" aria-label="내 금고">
+          <span aria-hidden="true">🔐</span>
+        </button>
         <button class="support-top" type="button" id="supportTop" aria-expanded="false" aria-controls="supportPanel"
                 data-i18n-title="supportBtn" title="AI 고객센터">
           <span aria-hidden="true">🎧</span><span class="sr-only" data-i18n="supportBtn">AI Support</span>
@@ -166,6 +170,7 @@
                   aria-label="More" data-i18n-title="moreMenu">⋯</button>
           <div class="more-menu" id="moreMenu" hidden>
             <button type="button" data-support-open><span aria-hidden="true">🎧</span> <span data-i18n="supportBtn">AI Support</span></button>
+            <button type="button" data-sheet="vaultSheet" id="menuVault"><span aria-hidden="true">🔐</span> 내 금고</button>
             <button type="button" data-sheet="pricingSheet"><span data-i18n="navPricing">Pricing</span></button>
             <button type="button" data-sheet="autoSheet"><span data-i18n="wSetTitle">자동화 설정 · 브라우저 작업</span></button>
             <button type="button" data-sheet="helpSheet"><span data-i18n="navGuide">How it works</span></button>
@@ -340,6 +345,16 @@
 </div>
 
 <!-- ── 시트 · 요금제 ─────────────────────────────────────── -->
+<div class="sheet" id="vaultSheet" hidden role="dialog" aria-modal="true" aria-labelledby="vaultTitle">
+  <div class="sheet-box">
+    <header class="sheet-head">
+      <h2 id="vaultTitle">🔐 내 금고</h2>
+      <button class="btn btn-ghost btn-sm" type="button" data-sheet-close="vaultSheet" data-i18n="close">닫기</button>
+    </header>
+    <div class="sheet-body" id="vaultBody"></div>
+  </div>
+</div>
+
 <div class="sheet" id="pricingSheet" hidden role="dialog" aria-modal="true" aria-labelledby="pricingTitle">
   <div class="sheet-box">
     <header class="sheet-head">
@@ -778,6 +793,8 @@
 <script src="js/browser.js"></script>
 <script src="js/screens.js"></script>
 <script src="js/win-free.js"></script>
+<script src="js/vault.js?v=20261217a"></script>
+<script src="js/agent-exec.js?v=20261217a"></script>
 <script src="js/win-agent.js"></script>
 <script src="js/win-cmd-dbg.js"></script>
 <script src="js/settings.js"></script>
