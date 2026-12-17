@@ -18,7 +18,11 @@
 
   function base() { return (C.live && C.live.base) || "https://donjul-api.onrender.com"; }
   function token() { try { return (global.CPT_AUTH && global.CPT_AUTH.token) ? global.CPT_AUTH.token() : ""; } catch (e) { return ""; } }
-  function loggedIn() { try { return !!(global.CPT_AUTH && global.CPT_AUTH.loggedIn && global.CPT_AUTH.loggedIn()); } catch (e) { return false; } }
+  function loggedIn() {
+    try { if (global.CPT_AUTH && global.CPT_AUTH.loggedIn && global.CPT_AUTH.loggedIn()) return true; } catch (e) {}
+    /* 가입 없는 관리자 모드 — 서버가 검증한 관리자 세션이 있으면 금고를 연다(검증은 서버) */
+    try { return !!(global.CPT_ADMIN_HDR && global.CPT_ADMIN_HDR.active()); } catch (e) { return false; }
+  }
   function esc(s) {
     return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) {
       return ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c];
@@ -55,6 +59,8 @@
     if (tk) h["Authorization"] = "Bearer " + tk;
     var ut = unlockToken();
     if (ut) h["X-Vault-Unlock"] = ut;
+    /* 가입 없는 관리자 모드 — 관리자 세션 토큰을 함께 보낸다(서버가 검증) */
+    try { if (global.CPT_ADMIN_HDR) h = global.CPT_ADMIN_HDR.add(h); } catch (e) {}
     return fetch(base() + "/api/captain/vault" + path, {
       method: opts.method || "GET", headers: h, cache: "no-store",
       body: opts.body ? JSON.stringify(opts.body) : undefined
@@ -262,11 +268,19 @@
     var br = $("vaultBioReg"); if (br) br.addEventListener("click", registerBio);
   }
 
+  /* 잠금 화면 버튼 — 화면을 다시 그릴 때마다 다시 붙이지 않고 #vaultBody 에 한 번만 위임한다.
+     (다시 그리는 도중에 누른 클릭이 사라지던 '지문으로 열기' 1건 실패의 원인) */
   function bindUnlock() {
-    var b = $("vaultUnlock");
-    if (b) b.addEventListener("click", doUnlock);
-    var bio = $("vaultBioUnlock");
-    if (bio) bio.addEventListener("click", bioUnlock);
+    var box = $("vaultBody");
+    if (!box || box.getAttribute("data-unlock-bound") === "1") return;
+    box.setAttribute("data-unlock-bound", "1");
+    box.addEventListener("click", function (e) {
+      var b = e.target && e.target.closest ? e.target.closest("#vaultUnlock, #vaultBioUnlock") : null;
+      if (!b || !box.contains(b) || b.disabled) return;
+      e.preventDefault();
+      if (b.id === "vaultBioUnlock") bioUnlock(b);
+      else doUnlock();
+    });
   }
   function bindOtpSetup() {
     var e = $("vaultOtpEnable"); if (e) e.addEventListener("click", enableTotp);
@@ -326,28 +340,48 @@
     });
   }
 
-  function bioUnlock() {
-    state.err = "";
+  function bioUnlock(btn) {
+    if (state.busy) return;
+    state.busy = true; state.err = ""; state.msg = "";
+    if (btn) { btn.disabled = true; btn.textContent = "지문 확인 중…"; }
+    var done = function () { state.busy = false; };
     api("/security/webauthn/auth/options", { method: "POST", body: {} }).then(function (r) {
       if (r.status !== 200 || !r.body || !r.body.ok) {
+        done();
         state.err = (r.body && r.body.error) || "지문을 시작할 수 없습니다.";
         paint(); return;
       }
-      navigator.credentials.get(prepGet(r.body.options)).then(function (cred) {
-        return api("/security/webauthn/auth/verify", { method: "POST", body: { credential: credJson(cred) } });
-      }).then(function (v) {
-        if (v && v.status === 200 && v.body && v.body.ok) {
-          setUnlock(v.body.unlock, v.body.expires_in);
-          state.msg = "지문으로 금고를 열었습니다.";
-          load(); toast("지문 확인 완료", "ok");
-        } else if (v) {
-          state.err = (v.body && v.body.error) || "지문 검증에 실패했습니다.";
-          paint();
-        }
+      if (!navigator.credentials || !navigator.credentials.get) {
+        done();
+        state.err = "이 브라우저에서는 지문·얼굴 인증을 쓸 수 없습니다 — 마스터 비밀번호로 열어 주세요.";
+        paint(); return;
+      }
+      return navigator.credentials.get(prepGet(r.body.options)).then(function (cred) {
+        if (!cred) throw new Error("no_credential");
+        return api("/security/webauthn/auth/verify", { method: "POST", body: { credential: credJson(cred) } })
+          .then(function (v) {
+            done();
+            if (v && v.status === 200 && v.body && v.body.ok) {
+              setUnlock(v.body.unlock, v.body.expires_in);
+              state.msg = "지문으로 금고를 열었습니다.";
+              load(); toast("지문 확인 완료", "ok");
+            } else {
+              state.err = (v && v.body && v.body.error) || "지문 검증에 실패했습니다.";
+              loadSecurity().then(paint);
+            }
+          });
       }).catch(function (e) {
-        state.err = "지문 확인이 취소되었거나 이 기기에서 쓸 수 없습니다.";
+        done();
+        var nm = String((e && e.name) || "");
+        state.err = nm === "NotAllowedError"
+          ? "지문 확인이 취소되었거나 시간이 지났습니다. 다시 눌러 주세요."
+          : "지문 확인을 마치지 못했습니다 — 마스터 비밀번호로 열거나 다시 시도해 주세요.";
         paint();
       });
+    }).catch(function () {
+      done();
+      state.err = "지문 확인을 시작하지 못했습니다(네트워크).";
+      paint();
     });
   }
 

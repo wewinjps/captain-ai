@@ -34,6 +34,8 @@
     var h = { "Content-Type": "application/json", "X-Proxy-Token": C.api && C.api.token };
     var tk = token();
     if (tk) h["Authorization"] = "Bearer " + tk;
+    /* 가입 없는 관리자 모드 — 서버가 발급한 관리자 토큰(검증은 서버가 한다) */
+    try { if (global.CPT_ADMIN_HDR) h = global.CPT_ADMIN_HDR.add(h); } catch (e) {}
     return h;
   }
 
