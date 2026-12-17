@@ -701,6 +701,10 @@
       ["md", "txt", "html", "csv", "json", "pdf"].forEach(function (ext) {
         b.push('<button type="button" data-act="file" data-ext="' + ext + '">.' + ext + "</button>");
       });
+      /* 🚀 커맨드센터 무한작업 — 이 작업을 3번 커맨드센터 24시간 반복 업무로 바로 등록 (#47125) */
+      if (global.CPT_AGENT_EXEC && global.CPT_AGENT_EXEC.dispatch) {
+        b.push('<button type="button" class="act-cmd" data-act="cmdrun" title="이 작업을 3번 커맨드센터 24시간 반복 업무로 등록">🚀 커맨드센터 무한작업</button>');
+      }
     }
     return '<div class="bubble-acts">' + b.join("") + "</div>";
   }
@@ -751,6 +755,40 @@
   }
 
   /* 말풍선 안 버튼 동작 연결 */
+  /* 🚀 이 말풍선의 작업(또는 바로 앞 지시)을 3번 커맨드센터 24시간 반복 업무로 등록한다 (#47125) */
+  function cmdRun(btn, m, box) {
+    var AX = global.CPT_AGENT_EXEC;
+    if (!AX || !AX.dispatch) return;
+    var prev = box && box.previousElementSibling;
+    var mine = "";
+    try {
+      var pTxt = prev && prev.querySelector ? prev.querySelector(".bubble-text") : null;
+      if (pTxt) mine = String(pTxt.textContent || "").trim();
+    } catch (e) {}
+    var ins = String(m.instruction || mine || m.text || "").slice(0, 900);
+    if (ins.length < 4) { toast("등록할 작업을 찾지 못했어요", "warn"); return; }
+    var title = String(m.title || ins.replace(/\s+/g, " ")).slice(0, 46);
+    btn.disabled = true;
+    btn.textContent = "🚀 등록 중…";
+    AX.dispatch({ instruction: ins, title: title, every_min: 60 })
+      .then(function (r) {
+        var ok = !!(r && r.ok && (r.created || r.job_id));
+        btn.disabled = ok;
+        btn.textContent = ok ? "🚀 커맨드센터 가동 중" : "🚀 커맨드센터 무한작업";
+        toast(ok ? "3번 커맨드센터에 24시간 업무로 등록했어요" : ((r && r.error) || "등록하지 못했어요"),
+              ok ? "ok" : "warn");
+        if (ok) {
+          try { m.automate = { done: true, title: title, instruction: ins, every_min: 60 }; } catch (e) {}
+          try {
+            var tab = document.getElementById("tabBtnOps") || document.getElementById("tabBtnCmd");
+            if (tab) tab.click();
+          } catch (e) {}
+          try { global.dispatchEvent(new CustomEvent("cpt:loopjob", { detail: r })); } catch (e) {}
+        }
+      })
+      .catch(function () { btn.disabled = false; btn.textContent = "🚀 커맨드센터 무한작업"; });
+  }
+
   function bindBubble(root, getMsg, opts) {
     opts = opts || {};
     Array.prototype.forEach.call(root.querySelectorAll("[data-act]"), function (btn) {
@@ -760,6 +798,7 @@
         if (!m) return;
         var act = btn.getAttribute("data-act");
         var out = m.doc || m.text || "";
+        if (act === "cmdrun") { cmdRun(btn, m, box); return; }
         if (act === "copy") copyText(out);
         else if (act === "select") {
           var target = box.querySelector(".bubble-md") || box.querySelector(".bubble");
