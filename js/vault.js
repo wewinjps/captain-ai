@@ -175,16 +175,30 @@
     return h;
   }
 
+  var APPS = { android: "https://play.google.com/store/apps/details?id=com.google.android.apps.authenticator2",
+               ios: "https://apps.apple.com/app/google-authenticator/id388497605" };
+
   function otpSetup() {
     if (!state.qr) return "";
     return '<div class="vault-otp">' +
-      '<b>📱 인증 앱에 등록하세요</b>' +
+      '<b>📱 Google OTP(인증 앱)로 2단계 잠금</b>' +
+      /* ① 앱 설치 — 공식 스토어 링크 */
+      '<div class="vault-apps">' +
+        '<a href="' + APPS.android + '" target="_blank" rel="noopener"><b>▶ Google Play</b><span>Android용 Google Authenticator</span></a>' +
+        '<a href="' + APPS.ios + '" target="_blank" rel="noopener"><b> App Store</b><span>iPhone·iPad용 Google Authenticator</span></a>' +
+      "</div>" +
+      /* ② QR 스캔 */
       '<img class="vault-qr" src="' + state.qr + '" alt="OTP QR 코드" width="196" height="196">' +
-      '<p class="sheet-sub">직접 입력할 때 비밀키: <code>' + esc(state.secret) + '</code></p>' +
+      '<p class="sheet-sub">앱에서 <b>＋ → QR 코드 스캔</b>으로 위 그림을 찍으세요.</p>' +
+      /* ③ 수동 입력 — 비밀키 복사 */
+      '<div class="vault-key"><span>직접 입력할 때 비밀키</span><code id="vaultSecretKey">' + esc(state.secret) + "</code>" +
+        '<button class="btn btn-ghost btn-sm" type="button" id="vaultSecretCopy">복사</button></div>' +
       '<ol class="vault-steps">' + (state.otpStep || []).map(function (x) { return "<li>" + esc(x) + "</li>"; }).join("") + "</ol>" +
-      '<label>앱에 나온 6자리 <input id="vaultOtpCode" type="text" inputmode="numeric" maxlength="6" placeholder="123456"></label>' +
+      /* ④ 6자리 확인 */
+      '<label>앱에 나온 6자리 <input id="vaultOtpCode" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="123456"></label>' +
       '<div class="acc-acts"><button class="btn btn-primary" type="button" id="vaultOtpEnable">켜기</button>' +
       '<button class="btn btn-ghost btn-sm" type="button" id="vaultOtpCancel">취소</button></div>' +
+      '<p class="sheet-sub">켜면 금고를 열 때마다 이 6자리가 필요합니다. 휴대폰을 잃어버리면 계정 비밀번호로 잠금을 끌 수 있습니다.</p>' +
       (state.err ? '<p class="bubble-err">' + esc(state.err) + "</p>" : "") + "</div>";
   }
 
@@ -256,6 +270,13 @@
   function bindOtpSetup() {
     var e = $("vaultOtpEnable"); if (e) e.addEventListener("click", enableTotp);
     var c = $("vaultOtpCancel"); if (c) c.addEventListener("click", function () { state.qr = ""; state.secret = ""; paint(); });
+    var cp = $("vaultSecretCopy");
+    if (cp) cp.addEventListener("click", function () {
+      var txt = state.secret || "";
+      var done = function () { toast("비밀키를 복사했습니다", "ok"); cp.textContent = "복사됨"; };
+      if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(txt).then(done).catch(done);
+      else { try { var ta = document.createElement("textarea"); ta.value = txt; document.body.appendChild(ta); ta.select(); document.execCommand("copy"); ta.remove(); done(); } catch (err) {} }
+    });
   }
 
   /* ── 동작 ─────────────────────────────────────────────── */
