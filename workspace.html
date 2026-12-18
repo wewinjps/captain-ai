@@ -7901,7 +7901,7 @@ window.HQCFG = {
      2026-12-13 대표 지시: "대빵 AI는 에이전트가 주체, 나이트호크는 별도 공간으로 넣고
      잠금 기능을 설치. 당장은 2개를 각각 다른 업무로 활용하고, 상용화 때 더 비싸게 판다."
      · 잠금 상태(기본) = 일반 구매자 화면: 잠금 배지 + Pro 안내만 보이고 데이터·실행은 없다.
-     · 해제 = 관리자 PIN(100458) 또는 라이선스 키. 해제 사실은 이 기기에만 기록한다.
+     · 해제 = 관리자 코드 또는 라이선스 키. 해제 사실은 이 기기에만 기록한다.
      · 해제 뒤 = 나이트호크 라이브 현황(공개 JSON) + 별도 업무 큐(캡틴과 분리 실행) + 회차 즉시 실행.
      ══════════════════════════════════════════════════════════════════════════ -->
 <style id="nhsCss">
@@ -8003,7 +8003,7 @@ body.nhs-open .nil-bar{display:none!important}
 <script>
 /* ═══════════ NHSPACE · 🦅 나이트호크 별도 공간 (잠금 · Pro) ═══════════
    · 대빵 AI의 기본 주체는 에이전트다. 나이트호크는 '다른 주체'로 이 안의 별도 공간에서 돈다.
-   · 잠금 해제 = 관리자 PIN(100458, CAPADM과 같은 PBKDF2 해시로 검증) 또는 라이선스 키.
+   · 잠금 해제 = 관리자 코드(CAPADM과 같은 PBKDF2 해시로 검증) 또는 라이선스 키.
    · 잠금 상태에서는 나이트호크 데이터를 DOM 에 올리지 않는다(구매자 화면에 정보 노출 0).
    · 해제 뒤: 공개 상태 JSON(runs-status 등)을 읽어 현황을 보여주고,
      캡틴과 분리된 '별도 업무 큐'(이 기기 저장)와 '회차 즉시 실행'(PAT 있을 때)을 제공한다. */
@@ -8117,7 +8117,7 @@ body.nhs-open .nil-bar{display:none!important}
     var note = document.getElementById("nhsCmdNote");
     var quick = document.getElementById("nhsQuick");
     function fire(now) {
-      if (!state()) { note.textContent = "먼저 PIN(100458) 또는 라이선스로 잠금을 풀어 주세요."; return; }
+      if (!state()) { note.textContent = "먼저 관리자 코드 또는 라이선스로 잠금을 풀어 주세요."; return; }
       var t = String(cmd.value || "").trim();
       if (!t) { note.textContent = "지시할 내용을 먼저 적어 주세요."; cmd.focus(); return; }
       var q = readLS(QK, []); if (!Array.isArray(q)) q = [];
